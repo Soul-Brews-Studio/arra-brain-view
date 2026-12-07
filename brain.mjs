@@ -9,6 +9,7 @@ import { buildUI, showEmpty } from './brain-ui.mjs';
 import { createMotion } from './brain-motion.mjs';
 import { createTime } from './brain-time.mjs';
 import { createView } from './brain-view.mjs';
+import { softenNear } from './brain-story.mjs';
 
 const MAXLEN = 9;   // a link longer than this (map units) is near in meaning but far on the map: hidden, as brain.html
 
@@ -54,7 +55,7 @@ function mount(ctx) {
     const linkGeo = new THREE.BufferGeometry();
     linkGeo.setAttribute('position', geo.attributes.position); linkGeo.setAttribute('color', geo.attributes.color); linkGeo.setIndex(pairsFor('all'));
     const links = new THREE.LineSegments(linkGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.09, depthWrite: false, blending: THREE.AdditiveBlending }));
-    scene.add(links);
+    softenNear(links.material); scene.add(links);
 
     let view = null, time = null;
     const reduced = () => ctx.options?.motion === false;
@@ -64,7 +65,7 @@ function mount(ctx) {
     motion.setPairs(pairsFor('all'));
     time = createTime({ $, tl, motion, files: N, onDay: () => view?.onDay() });
     view = createView({ THREE, scene, camera, renderer, el, root, $, api: ctx.api, files, tl, geo, pts, links, base,
-      layouts: { all: L.all, rooms: L.rooms, islands: L.islands }, pairsFor, motion, time });
+      layouts: { all: L.all, rooms: L.rooms, islands: L.islands }, pairsFor, motion, time, reduced });
     const meta = `${N.toLocaleString()} files · ${chunks.toLocaleString()} chunks${at ? ` · ${at}` : ''}`;
     root.dataset.layoutEngine = `${L.timing.engine} ${L.timing.ms.toFixed(1)} ms`;   // for measuring; the title stays as it was
     if (ctx.host && ctl) ctx.host.title({ title: 'brain', meta, icon: ctl.dataset.icon }); else $('count').textContent = meta;

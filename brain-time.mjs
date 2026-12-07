@@ -109,6 +109,7 @@ export function createTime(o) {
   for (const id of ['tmUp', 'tmDown', 'tmTrack', 'tmNow']) on($(id), 'pointerdown', () => { if (replay) stopReplay(); });
   on(window, 'keydown', (e) => {
     if (!track.isConnected || e.metaKey || e.ctrlKey || e.target.closest?.('input,textarea,[contenteditable]')) return;
+    if ($('panel')?.matches(':hover, :focus-within')) return;   // ↑ ↓ over the open panel scroll it, not the days
     if (e.key === 'r' || e.key === 'R') startReplay();
     else if (e.key === 'ArrowUp') { e.preventDefault(); stepDay(-1); }
     else if (e.key === 'ArrowDown' && tDay !== null) { e.preventDefault(); stepDay(1); }

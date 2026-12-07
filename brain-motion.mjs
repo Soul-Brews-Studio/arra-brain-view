@@ -32,7 +32,7 @@ export function createMotion(o) {
   function paint() {
     const f = o.focus();
     for (let i = 0; i < N; i++) kTo[i] = !o.isOn(i) ? 0.03 : f ? (f.strong?.has(i) ? 2.4 : f.set.has(i) ? 1.6 : 0.025) : REST;
-    const lo = f ? 0.35 : REST_LINKS;
+    const lo = f ? 0.22 : REST_LINKS;   // focused links softer: 0.35 read as hard lines up close (Nat 2026-12-08)
     if (!painted || o.reduced()) { kNow.set(kTo); applyK(); links.material.opacity = lo; painted = true; kAnim = null; return; }
     kFrom.set(kNow); kAnim = { t0: performance.now(), lf: links.material.opacity, lt: lo };
   }
