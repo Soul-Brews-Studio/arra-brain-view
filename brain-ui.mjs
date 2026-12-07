@@ -32,7 +32,10 @@ const CSS = `
 .bv .hits{margin-top:14px;border-top:1px solid var(--line);padding-top:10px;font-size:12px;color:var(--dim)}
 .bv .hits a{display:block;color:var(--fg);text-decoration:none;font-size:12.5px;padding:4px 0;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.04)}
 .bv .hits a:hover,.bv .hits a.cur{color:var(--accent)}.bv .hits a small{color:var(--dim);display:block}
-.bv .tip{position:absolute;pointer-events:none;background:rgba(0,0,0,.82);border:1px solid var(--line);padding:4px 8px;border-radius:6px;font-size:12px;opacity:0;transition:opacity .12s ease;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px;z-index:3}.bv .tip.on{opacity:1}
+.bv .tip{position:absolute;pointer-events:none;background:rgba(8,10,14,.92);border:1px solid var(--line);padding:9px 11px;border-radius:8px;font-size:12px;line-height:1.45;opacity:0;transition:opacity .12s ease;width:max-content;max-width:300px;z-index:3;box-shadow:0 6px 24px rgba(0,0,0,.5)}.bv .tip.on{opacity:1}
+.bv .tip b{display:block;font-size:13px;color:#fff;overflow-wrap:anywhere}.bv .tip .tp-proj{display:flex;align-items:center;gap:6px;margin-top:3px;color:var(--fg)}.bv .tip .tp-proj i{width:8px;height:8px;border-radius:50%;flex:none}
+.bv .tip .tp-meta{color:var(--dim);margin-top:1px;font-variant-numeric:tabular-nums}.bv .tip .tp-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.bv .tip .tp-tags span{padding:1px 6px;border:1px solid var(--line);border-radius:999px;color:var(--fg);font-size:11px}
+.bv .tip .tp-hint{margin-top:6px;color:var(--dim);font-size:11px}
 .bv .status{position:absolute;right:calc(var(--edge) + 144px);bottom:16px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;transition:right .25s ease}
 .bv .isl{position:absolute;left:0;top:0;font-size:12px;color:var(--fg);text-shadow:0 0 6px #000,0 0 2px #000;white-space:nowrap;transform:translate(-50%,-100%);opacity:0;transition:opacity .4s}
 .bv .isl small{color:var(--dim)}.bv.sep .isl{opacity:.92}

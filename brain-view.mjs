@@ -6,6 +6,7 @@
 import { buildMode, dayLabel, short } from './brain-data.mjs';
 import { esc } from './brain-ui.mjs';
 import { expo } from './brain-motion.mjs';
+import { degreeOf, tipHTML } from './brain-tip.mjs';
 
 const GLIDE = 1600, PAUSE = '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', PLAY = '<path d="M7 5v14l11-7z"/>';
 
@@ -105,13 +106,18 @@ export function createView(o) {
     // times a second, so it blinked (Nat 2026-12-07). Now a hit shows it at once and a miss hides it only after
     // 220 ms without any hit; it fades (opacity) instead of toggling display, and follows the mouse.
     const h = hitAt(e), t = $('tip'), r = o.el.getBoundingClientRect();
-    t.style.left = `${e.clientX - r.left + 14}px`; t.style.top = `${e.clientY - r.top + 14}px`;
     if (h) {
-      hover = h.index; clearTimeout(tipHide); tipHide = 0; canvas.style.cursor = 'pointer';
-      const f = files[hover]; t.textContent = `${f.title} · ${short(f.project)} · ${dayLabel(f.day)}`; t.classList.add('on');
+      if (h.index !== hover) {
+        const c = geo.attributes.color.array, i = h.index;
+        t.innerHTML = tipHTML(files[i], [c[i * 3], c[i * 3 + 1], c[i * 3 + 2]], degreeOf(o.pairsFor(S.layout), N, i));
+      }
+      hover = h.index; clearTimeout(tipHide); tipHide = 0; canvas.style.cursor = 'pointer'; t.classList.add('on');
     } else if (hover >= 0 && !tipHide) {
       tipHide = setTimeout(() => { hover = -1; tipHide = 0; t.classList.remove('on'); canvas.style.cursor = 'grab'; }, 220);
     }
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    t.style.left = `${x + 14 + t.offsetWidth > r.width ? x - 14 - t.offsetWidth : x + 14}px`;
+    t.style.top = `${y + 14 + t.offsetHeight > r.height ? y - 14 - t.offsetHeight : y + 14}px`;
   });
   on(canvas, 'pointerleave', () => { clearTimeout(tipHide); tipHide = 0; $('tip').classList.remove('on'); hover = -1; });
   on(canvas, 'pointerup', (e) => { drag = null; if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4 && hover >= 0) open(hover); down = null; });
