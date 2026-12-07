@@ -8,16 +8,18 @@ import { esc } from './brain-ui.mjs';
 import { expo } from './brain-motion.mjs';
 import { degreeOf, tipHTML } from './brain-tip.mjs';
 import { storyLine as makeStory } from './brain-story.mjs';
+import { createFly, createHalo, pinPanel } from './brain-pin.mjs';
 
-const GLIDE = 1600, FLY = 1200, PAUSE = '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', PLAY = '<path d="M7 5v14l11-7z"/>';
+const GLIDE = 1600, PAUSE = '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', PLAY = '<path d="M7 5v14l11-7z"/>';
 
 /** o: { THREE, scene, camera, renderer, el, root, $, api, files, tl, geo, pts, links, base, layouts, pairsFor(name), motion, time } */
 export function createView(o) {
   const { THREE, camera, renderer, $, files, geo } = o, N = files.length, xyz = geo.attributes.position.array, canvas = renderer.domElement;
   const off = [], on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); off.push(() => t.removeEventListener(ev, fn, opt)); };
   const S = { mode: 'project', layout: 'all', q: '', p: -1, story: null, hits: [] };
-  let legendAll = false, modeKeys = null, hidden = new Set(), focus = null, spin = true, glide = null, storyLine = null, storyIds = null, fly = null;
-  const target = new THREE.Vector3();
+  let legendAll = false, modeKeys = null, hidden = new Set(), focus = null, spin = true, glide = null, storyLine = null, storyIds = null;
+  const target = new THREE.Vector3(), flyer = createFly(THREE, camera, target), pin = pinPanel(THREE, { panel: $('panel'), el: o.el, camera, xyz });
+  const halo = createHalo(THREE, { scene: o.scene, pts: o.pts, base: o.base, xyz });
   // The stage (Paper "L1 Brain · grid", 2026-12-07): the free rectangle between the legend (column + 240 + 24) and the
   // time column (120 + 24), under the bar (72) and above the bottom inset (16). The cloud is centred on the stage with
   // setViewOffset and the camera backs off until radius 100 (98% of the points, robust()) fits it. brain.html's fixed
@@ -87,18 +89,12 @@ export function createView(o) {
   const mouse = new THREE.Vector2(), ndc = (e) => { const r = canvas.getBoundingClientRect(); return mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
   const hitAt = (e) => { ray.setFromCamera(ndc(e), camera); return ray.intersectObject(o.pts).find((h) => visible(h.index)); };
   const syncSpin = () => { const b = $('spin'); b.classList.toggle('on', spin); b.querySelector('svg').innerHTML = spin ? PAUSE : PLAY; };
-  const home = () => { fly = null; target.set(0, 0, 0); camera.position.copy(HOME[S.layout]()); camera.lookAt(target); };
-  // A click flies the camera to the file (Nat 2026-12-08: "morph, slide there, not jump"): the aim and the camera's
-  // offset ease over FLY ms, pulling back a little on the way when the hop is long. Any drag or wheel takes over.
-  const flyTo = (i) => {
-    const b = new THREE.Vector3(xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]), ob = new THREE.Vector3(0, 10, 45);
-    spin = false; syncSpin();
-    if (o.reduced?.()) { fly = null; target.copy(b); camera.position.copy(b).add(ob); camera.lookAt(target); return; }
-    fly = { t0: performance.now(), a: target.clone(), b, oa: camera.position.clone().sub(target), ob, lift: Math.min(0.6, target.distanceTo(b) / 250) };
-  };
+  const home = () => { flyer.stop(); target.set(0, 0, 0); camera.position.copy(HOME[S.layout]()); camera.lookAt(target); };
+  // A click flies the camera to the file, eased (Nat 2026-12-08: "morph, slide there, not jump"; brain-pin.mjs)
+  const flyTo = (i) => { spin = false; syncSpin(); flyer.to(new THREE.Vector3(xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]), new THREE.Vector3(0, 10, 45), !!o.reduced?.()); };
   let drag = null, down = null, hover = -1, tipHide = 0;
   on(canvas, 'pointerdown', (e) => {
-    down = [e.clientX, e.clientY]; if (e.button !== 0) return; fly = null;
+    down = [e.clientX, e.clientY]; if (e.button !== 0) return; flyer.stop();
     const h = hitAt(e), pivot = h ? new THREE.Vector3(xyz[h.index * 3], xyz[h.index * 3 + 1], xyz[h.index * 3 + 2]) : target.clone();
     drag = { x: e.clientX, y: e.clientY, pivot }; spin = false; syncSpin(); canvas.setPointerCapture(e.pointerId);
   });
@@ -119,18 +115,18 @@ export function createView(o) {
         const c = geo.attributes.color.array, i = h.index;
         t.innerHTML = tipHTML(files[i], [c[i * 3], c[i * 3 + 1], c[i * 3 + 2]], degreeOf(o.pairsFor(S.layout), N, i));
       }
-      hover = h.index; clearTimeout(tipHide); tipHide = 0; canvas.style.cursor = 'pointer'; t.classList.add('on');
+      hover = h.index; halo.at(hover); clearTimeout(tipHide); tipHide = 0; canvas.style.cursor = 'pointer'; t.classList.add('on');
     } else if (hover >= 0 && !tipHide) {
-      tipHide = setTimeout(() => { hover = -1; tipHide = 0; t.classList.remove('on'); canvas.style.cursor = 'grab'; }, 220);
+      tipHide = setTimeout(() => { hover = -1; halo.at(S.p); tipHide = 0; t.classList.remove('on'); canvas.style.cursor = 'grab'; }, 220);
     }
     const x = e.clientX - r.left, y = e.clientY - r.top;
     t.style.left = `${x + 14 + t.offsetWidth > r.width ? x - 14 - t.offsetWidth : x + 14}px`;
     t.style.top = `${y + 14 + t.offsetHeight > r.height ? y - 14 - t.offsetHeight : y + 14}px`;
   });
-  on(canvas, 'pointerleave', () => { clearTimeout(tipHide); tipHide = 0; $('tip').classList.remove('on'); hover = -1; });
+  on(canvas, 'pointerleave', () => { clearTimeout(tipHide); tipHide = 0; $('tip').classList.remove('on'); hover = -1; halo.at(S.p); });
   on(canvas, 'pointerup', (e) => { drag = null; if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4 && hover >= 0) open(hover); down = null; });
   on(canvas, 'wheel', (e) => {
-    e.preventDefault(); fly = null; ray.setFromCamera(ndc(e), camera);
+    e.preventDefault(); flyer.stop(); ray.setFromCamera(ndc(e), camera);
     const toward = ray.ray.direction.clone(), step = Math.min(40, camera.position.distanceTo(target) * 0.12) * Math.sign(-e.deltaY);
     const next = camera.position.clone().addScaledVector(toward, step), d = next.distanceTo(target.clone().addScaledVector(toward, step * 0.6));
     if (d < 12 || d > fit() * 2.5) return;
@@ -193,11 +189,11 @@ export function createView(o) {
     }
     if (ids) html += `<div class="hits"><div class="meta">story · ${esc(S.story.key)} · ${ids.length} files · oldest first (blue = old, red = new)</div>${list(ids.slice(0, 300))}</div>`;
     else if (S.hits.length) html += `<div class="hits"><div class="meta">"${esc(S.q)}" · ${S.hits.length} files</div>${list(S.hits.slice(0, 60))}</div>`;
-    panel.innerHTML = html; panel.classList.toggle('open', !!html); o.root.classList.toggle('panel-open', !!html);
+    panel.innerHTML = html; panel.classList.toggle('open', !!html); o.root.classList.toggle('panel-open', !!html); pin.to(f ? p : -1); if (hover < 0) halo.at(p);
     if (f) flyTo(p); else if (ids?.length) flyTo(ids[ids.length - 1]); else if (S.hits.length) flyTo(S.hits[0]);
   }
   const list = (ids) => Array.from(ids).map((i) => `<a data-i="${i}" class="${i === S.p ? 'cur' : ''}">${esc(files[i].title)}<small>${esc(short(files[i].project))} · ${dayLabel(files[i].day)}</small></a>`).join('');
-  function open(i) { S.p = i; render(); }
+  function open(i) { S.p = i; clearTimeout(tipHide); tipHide = 0; hover = -1; $('tip').classList.remove('on'); render(); }
   on($('panel'), 'click', (e) => {
     const g = e.target.closest('[data-go]'); if (g) { if (+g.dataset.go >= 0) open(+g.dataset.go); return; }
     const s = e.target.closest('[data-story]');
@@ -228,12 +224,6 @@ export function createView(o) {
     setMode, isOn, status, home, focus: () => focus, syncSpin,
     onDay() { status(); if (storyIds) drawStory(storyIds); },
     step(now) {
-      if (fly) {
-        const u = Math.min(1, (now - fly.t0) / FLY), e = u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
-        target.lerpVectors(fly.a, fly.b, e);
-        camera.position.lerpVectors(fly.oa, fly.ob, e).multiplyScalar(1 + fly.lift * Math.sin(Math.PI * e)).add(target);
-        camera.lookAt(target); if (u >= 1) fly = null;
-      }
       if (glide) {
         const u = Math.min(1, (now - glide.t0) / GLIDE), e = expo(u);
         for (let k = 0; k < N * 3; k++) xyz[k] = glide.from[k] + (glide.to[k] - glide.from[k]) * e;
@@ -243,8 +233,8 @@ export function createView(o) {
       const d = camera.position.distanceTo(target), base = N > 20000 ? 0.75 : N > 5000 ? 1.2 : 1.8;
       o.pts.material.size = base * Math.max(1, d / 150);   // sub-pixel points flickered while spinning (2026-12-07)
       if (spin) { const a = 0.0012, v = camera.position.clone().sub(target); v.applyAxisAngle(new THREE.Vector3(0, 1, 0), a); camera.position.copy(target).add(v); camera.lookAt(target); }
-      placeIslands();
+      placeIslands(); flyer.step(now); halo.step(now); pin.step();
     },
-    dispose() { for (const f of off) f(); drawStory(null); camera.clearViewOffset(); },
+    dispose() { for (const f of off) f(); drawStory(null); halo.dispose(); camera.clearViewOffset(); },
   };
 }
