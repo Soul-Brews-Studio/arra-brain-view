@@ -14,15 +14,23 @@ export function createView(o) {
   const { THREE, camera, renderer, $, files, geo } = o, N = files.length, xyz = geo.attributes.position.array, canvas = renderer.domElement;
   const off = [], on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); off.push(() => t.removeEventListener(ev, fn, opt)); };
   const S = { mode: 'project', layout: 'all', q: '', p: -1, story: null, hits: [] };
-  let modeKeys = null, hidden = new Set(), focus = null, spin = true, glide = null, storyLine = null, storyIds = null;
+  let legendAll = false, modeKeys = null, hidden = new Set(), focus = null, spin = true, glide = null, storyLine = null, storyIds = null;
   const target = new THREE.Vector3();
-  // Home distance from the cloud itself: both layouts put 98% of the points inside radius 100 (robust()), so the
-  // camera backs off until that sphere fits the shorter side of the scene box, plus 12% for the overlays.
-  // brain.html's fixed (0, 25, 150) assumed a full browser window; in Studio's box it cut the cloud off (2026-12-07).
+  // The stage (Paper "L1 Brain · grid", 2026-12-07): the free rectangle between the legend (column + 240 + 24) and the
+  // time column (120 + 24), under the bar (72) and above the bottom inset (16). The cloud is centred on the stage with
+  // setViewOffset and the camera backs off until radius 100 (98% of the points, robust()) fits it. brain.html's fixed
+  // (0, 25, 150) assumed a full window; in Studio's box it cut the cloud off, then sat it behind the overlays.
+  function stage() {
+    const W = o.el.clientWidth || 1, H = o.el.clientHeight || 1, col = Math.max(24, (W - 1200) / 2 + 24);
+    const left = col + 264, right = W - col - 144, top = 72, bottom = H - 16;
+    return { W, H, w: Math.max(200, right - left), h: Math.max(200, bottom - top), cx: (left + right) / 2, cy: (top + bottom) / 2 };
+  }
   const fit = () => {
-    const half = (camera.fov * Math.PI) / 360, hHalf = Math.atan(Math.tan(half) * camera.aspect);
-    return (100 / Math.sin(Math.min(half, hHalf))) * 1.12;
+    const st = stage(), t = Math.tan((camera.fov * Math.PI) / 360);
+    camera.setViewOffset(st.W, st.H, st.W / 2 - st.cx, st.H / 2 - st.cy, st.W, st.H);
+    return Math.max((100 * st.H) / (st.h * t), (100 * st.H) / (st.w * t)) * 1.06;
   };
+  const ro = new ResizeObserver(() => fit()); ro.observe(o.el); off.push(() => ro.disconnect());   // keep the stage centre on resize
   const HOME = { all: () => new THREE.Vector3(0, fit() * 0.17, fit()), rooms: () => new THREE.Vector3(0, 0, fit()) };
 
   // ---- colour mode + legend
@@ -33,18 +41,23 @@ export function createView(o) {
     const OTHER = b.entries.find((e) => e.key === -1)?.color ?? new THREE.Color(0x4a5470), cmap = new Map(b.entries.map((e) => [e.key, e.color]));
     // a very big project is thousands of additive points in one cloud: each one fainter, so it glows instead of going white
     for (let i = 0; i < N; i++) {
-      const c = cmap.get(modeKeys[i]) || OTHER, d = DIM * Math.min(1, (300 / projSize.get(files[i].project)) ** 0.5);
+      const c = cmap.get(modeKeys[i]) || OTHER, d = DIM * Math.min(1, (300 / projSize.get(files[i].project)) ** 0.3);
       o.base[i * 3] = c.r * d; o.base[i * 3 + 1] = c.g * d; o.base[i * 3 + 2] = c.b * d;
     }
     $('legendTitle').textContent = b.title;
-    $('fams').innerHTML = b.entries.map((e) => `<div class="fam" data-k="${e.key}"><i style="background:#${e.color.getHexString()}"></i><span class="t">${esc(e.label)}</span><span class="n">${e.n.toLocaleString()}</span></div>`).join('');
+    const row = (e) => `<div class="fam" data-k="${e.key}"><i style="background:#${e.color.getHexString()}"></i><span class="t">${esc(e.label)}</span><span class="n">${e.n.toLocaleString()}</span></div>`;
+    // the largest 8, then "show all": the full list covered the stage (grid rule 5)
+    $('fams').innerHTML = b.entries.length > 9 && !legendAll
+      ? b.entries.slice(0, 8).map(row).join('') + `<div class="fam more" data-more="1"><span class="t">show all ${b.entries.length} …</span></div>`
+      : b.entries.map(row).join('');
     o.root.querySelectorAll('.modes button').forEach((x) => x.classList.toggle('on', x.dataset.m === m));
     o.motion.paint();
   }
   const isOn = (i) => !hidden.has(modeKeys ? modeKeys[i] : -1);
   const visible = (i) => isOn(i) && files[i].t0 < o.motion.tCut;
   on(o.root.querySelector('.modes'), 'click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.m !== S.mode) setMode(b.dataset.m); });
-  on($('fams'), 'click', (e) => { const el = e.target.closest('.fam'); if (!el) return; const k = +el.dataset.k; hidden.has(k) ? hidden.delete(k) : hidden.add(k); el.classList.toggle('off'); o.motion.paint(); });
+  on($('fams'), 'click', (e) => { const el = e.target.closest('.fam'); if (!el) return;
+    if (el.dataset.more) { legendAll = true; setMode(S.mode); return; } const k = +el.dataset.k; hidden.has(k) ? hidden.delete(k) : hidden.add(k); el.classList.toggle('off'); o.motion.paint(); });
 
   // ---- camera: own orbit (no addons in ctx): drag turns around the pivot, wheel zooms toward the cursor, spin
   const ray = new THREE.Raycaster(); ray.params.Points.threshold = N > 20000 ? 0.7 : 1.2;
@@ -178,9 +191,11 @@ export function createView(o) {
         geo.attributes.position.needsUpdate = true; if (storyIds) drawStory(storyIds);
         if (u >= 1) { glide = null; geo.computeBoundingSphere(); }
       }
+      const d = camera.position.distanceTo(target), base = N > 20000 ? 0.75 : N > 5000 ? 1.2 : 1.8;
+      o.pts.material.size = base * Math.max(1, d / 150);   // sub-pixel points flickered while spinning (2026-12-07)
       if (spin) { const a = 0.0012, v = camera.position.clone().sub(target); v.applyAxisAngle(new THREE.Vector3(0, 1, 0), a); camera.position.copy(target).add(v); camera.lookAt(target); }
       placeIslands();
     },
-    dispose() { for (const f of off) f(); drawStory(null); },
+    dispose() { for (const f of off) f(); drawStory(null); camera.clearViewOffset(); },
   };
 }
