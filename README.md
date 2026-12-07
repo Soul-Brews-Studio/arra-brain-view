@@ -25,6 +25,19 @@ Copy or clone this folder into `~/.arra/plugins/brain-view`, then restart arra. 
 | `mode` | `project` | `project`, `concept` or `month` |
 | `motion` | `true` | `false` jumps instead of sweeping, no lightning |
 
+## Layout in WebAssembly
+
+The two hot passes of the layout (the links pull, then centre and scale) run in `brain_layout.wasm` when it loads,
+and in JavaScript otherwise. Both give the same bytes: the Rust sums in f64 and stores f32 as JavaScript does.
+
+```
+./wasm/build.sh          # cargo build --target wasm32-unknown-unknown, copies brain_layout.wasm here
+bun test                 # tests/equiv.test.mjs: wasm = JS = the layout before WebAssembly (commit 6bca510)
+BRAIN_MAP3D=map3d.json bun test   # the same on a saved GET /api/map3d body
+```
+
+Real brain, 10,322 files: identical in bun and Chrome 158; Chrome 17.8 ms JS, 6.5 ms WASM.
+
 ## Credits
 
 Look, colours, curves and the time machine are ported from maw brain's `lib/brain.html`
