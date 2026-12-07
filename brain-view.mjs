@@ -15,7 +15,15 @@ export function createView(o) {
   const off = [], on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); off.push(() => t.removeEventListener(ev, fn, opt)); };
   const S = { mode: 'project', layout: 'all', q: '', p: -1, story: null, hits: [] };
   let modeKeys = null, hidden = new Set(), focus = null, spin = true, glide = null, storyLine = null, storyIds = null;
-  const target = new THREE.Vector3(), HOME = { all: new THREE.Vector3(0, 25, 150), rooms: new THREE.Vector3(0, 0, 215) };
+  const target = new THREE.Vector3();
+  // Home distance from the cloud itself: both layouts put 98% of the points inside radius 100 (robust()), so the
+  // camera backs off until that sphere fits the shorter side of the scene box, plus 12% for the overlays.
+  // brain.html's fixed (0, 25, 150) assumed a full browser window; in Studio's box it cut the cloud off (2026-12-07).
+  const fit = () => {
+    const half = (camera.fov * Math.PI) / 360, hHalf = Math.atan(Math.tan(half) * camera.aspect);
+    return (100 / Math.sin(Math.min(half, hHalf))) * 1.12;
+  };
+  const HOME = { all: () => new THREE.Vector3(0, fit() * 0.17, fit()), rooms: () => new THREE.Vector3(0, 0, fit()) };
 
   // ---- colour mode + legend
   const DIM = N > 20000 ? 0.42 : 0.7, projSize = new Map();
@@ -25,7 +33,7 @@ export function createView(o) {
     const OTHER = b.entries.find((e) => e.key === -1)?.color ?? new THREE.Color(0x4a5470), cmap = new Map(b.entries.map((e) => [e.key, e.color]));
     // a very big project is thousands of additive points in one cloud: each one fainter, so it glows instead of going white
     for (let i = 0; i < N; i++) {
-      const c = cmap.get(modeKeys[i]) || OTHER, d = DIM * Math.min(1, (300 / projSize.get(files[i].project)) ** 0.25);
+      const c = cmap.get(modeKeys[i]) || OTHER, d = DIM * Math.min(1, (300 / projSize.get(files[i].project)) ** 0.5);
       o.base[i * 3] = c.r * d; o.base[i * 3 + 1] = c.g * d; o.base[i * 3 + 2] = c.b * d;
     }
     $('legendTitle').textContent = b.title;
@@ -43,7 +51,7 @@ export function createView(o) {
   const mouse = new THREE.Vector2(), ndc = (e) => { const r = canvas.getBoundingClientRect(); return mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
   const hitAt = (e) => { ray.setFromCamera(ndc(e), camera); return ray.intersectObject(o.pts).find((h) => visible(h.index)); };
   const syncSpin = () => { const b = $('spin'); b.classList.toggle('on', spin); b.querySelector('svg').innerHTML = spin ? PAUSE : PLAY; };
-  const home = () => { target.set(0, 0, 0); camera.position.copy(HOME[S.layout]); camera.lookAt(target); };
+  const home = () => { target.set(0, 0, 0); camera.position.copy(HOME[S.layout]()); camera.lookAt(target); };
   const flyTo = (i) => { target.set(xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]); camera.position.copy(target).add(new THREE.Vector3(0, 10, 45)); camera.lookAt(target); spin = false; syncSpin(); };
   let drag = null, down = null, hover = -1;
   on(canvas, 'pointerdown', (e) => {

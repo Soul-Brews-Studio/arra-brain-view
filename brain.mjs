@@ -64,7 +64,7 @@ function mount(ctx) {
     view = createView({ THREE, scene, camera, renderer, el, root, $, api: ctx.api, files, tl, geo, pts, links, base,
       layouts: { all: L.all, rooms: L.rooms, islands: L.islands }, pairsFor, motion, time });
     $('count').textContent = `${N.toLocaleString()} files · ${chunks.toLocaleString()} chunks${at ? ` · ${at}` : ''}`;
-    view.setMode(ctx.options?.mode || 'project'); view.syncSpin(); time.setDay(null); time.draw(); view.status();
+    view.setMode(ctx.options?.mode || 'project'); view.syncSpin(); view.home(); time.setDay(null); time.draw(); view.status();
     parts = { pts, links, linkGeo, geo, motion, time, view };
   }).catch((err) => { if (!disposed) $('status').textContent = `could not load the brain: ${err.message}`; });
 
