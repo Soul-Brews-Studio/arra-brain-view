@@ -25,7 +25,7 @@ const CSS = `
 .bv .fam{display:flex;align-items:center;gap:8px;cursor:pointer;padding:2px 0;font-size:13px;user-select:none}
 .bv .fam.off{opacity:.3}.bv .fam i{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
 .bv .fam.more{color:var(--accent);opacity:1}.bv .fam .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bv .fam .n{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums}
-.bv .panel{overscroll-behavior:contain;position:absolute;right:var(--edge);top:calc(32px + var(--bar-h) + 8px);bottom:16px;width:min(440px,42%);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;overflow:auto;backdrop-filter:blur(10px);transform:translateX(24px);opacity:0;visibility:hidden;transition:transform .25s ease,opacity .25s ease,visibility .25s}
+.bv .panel{overscroll-behavior:contain;position:absolute;left:var(--col);top:calc(32px + var(--bar-h) + 8px);bottom:16px;width:min(440px,42%);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;overflow:auto;backdrop-filter:blur(10px);transform:translateX(-24px);opacity:0;visibility:hidden;transition:transform .25s ease,opacity .25s ease,visibility .25s}
 .bv .panel.open{transform:none;opacity:1;visibility:visible}.bv .panel h3{margin:0 0 4px;font-size:16px;word-break:break-word}.bv .panel .meta{color:var(--dim);font-size:12px;margin-bottom:10px}
 .bv .panel .nav{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}.bv .panel .nav .btn{height:30px;font-size:13px}
 .bv .msg{font-size:13.5px;line-height:1.6;margin:0 0 6px;white-space:pre-wrap;word-break:break-word;color:#c9c6bc}
@@ -36,7 +36,7 @@ const CSS = `
 .bv .status{position:absolute;right:calc(var(--edge) + 144px);bottom:16px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;transition:right .25s ease}
 .bv .isl{position:absolute;left:0;top:0;font-size:12px;color:var(--fg);text-shadow:0 0 6px #000,0 0 2px #000;white-space:nowrap;transform:translate(-50%,-100%);opacity:0;transition:opacity .4s}
 .bv .isl small{color:var(--dim)}.bv.sep .isl{opacity:.92}
-.bv .panel.open~.status,.bv .panel.open~.tm{right:calc(var(--edge) + min(440px,42%) + 16px)}
+
 .bv .tm{position:absolute;right:var(--edge);top:calc(32px + var(--bar-h) + 8px);bottom:16px;width:120px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;transition:right .25s ease;user-select:none}
 .bv .tm button{width:28px;height:24px;background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;transition:transform .1s,border-color .1s}
 .bv .tm button:hover:not(:disabled){border-color:rgba(255,255,255,.3)}.bv .tm button.held{border-color:#ff4d4d;color:#ff6b6b;transform:scale(.94)}.bv .tm button:disabled{opacity:.35;cursor:default}
@@ -63,7 +63,7 @@ const CSS = `
 .bv .tm-big small{display:block;margin-top:8px;font-size:14px;color:#c9c6bc;text-shadow:0 0 10px #000;font-variant-numeric:tabular-nums}
 .bv .empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;background:#000}
 .bv .empty h2{margin:6px 0 0;font-size:22px;font-weight:600}.bv .empty p{margin:0;max-width:420px;color:var(--dim);font-size:14px}
-.bv .status:empty{display:none}.bv.panel-open .legend{opacity:0;pointer-events:none}.bv{overscroll-behavior:none}.bv:not(.ready) :is(.legend,.tm){visibility:hidden}
+.bv .status:empty{display:none}.bv.bv-ctl{position:static;inset:auto;overflow:visible;z-index:auto;container-type:normal;display:flex;align-items:center;pointer-events:auto}.bv-ctl .bar{position:static;gap:8px}.bv-ctl .search{flex:0 1 300px;min-width:160px}.bv.hosted{--bar-h:-24px}.bv{overscroll-behavior:none}.bv:not(.ready) :is(.legend,.tm){visibility:hidden}
 .bv :is(button,input,a,.fam):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .bv .msg{position:absolute;left:var(--stage-x,50%);top:var(--stage-y,50%);transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;pointer-events:auto}
 .bv .msg[hidden]{display:none}.bv .msg b{font-weight:600;font-size:15px;color:var(--fg)}.bv .msg span{font-size:13px;color:var(--dim);max-width:360px}
@@ -96,13 +96,27 @@ const HTML = `
 <div class="status" data-id="status"></div>
 <div class="msg" data-id="msg"><i></i><b>Loading the brain</b><span>every file this Oracle learned, from /api/map3d</span></div>`;
 
-export function buildUI(el) {
+export function buildUI(el, host) {
   const root = document.createElement('div');
   root.className = 'bv';
   root.innerHTML = `<style>${CSS}</style>${HTML}`;
   el.appendChild(root);
-  const $ = (id) => root.querySelector(`[data-id="${id}"]`);
-  return { root, $ };
+  // With Studio's engine slots (ctx.host, 2026-12-07) the title goes to the engine's title row and the controls to
+  // its right-hand slot, so every plugin's title sits in the same place; without them the bar stays in the scene.
+  let ctl = null;
+  if (host?.controls) {
+    ctl = document.createElement('div');
+    ctl.className = 'bv bv-ctl';
+    const bar = root.querySelector('.bar');
+    bar.querySelector('.brand')?.remove();
+    ctl.appendChild(bar);
+    host.controls.appendChild(ctl);
+    root.classList.add('hosted');
+    ctl.dataset.icon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${BRAIN}</svg>`;
+    host.title({ title: 'brain', icon: ctl.dataset.icon });
+  }
+  const $ = (id) => root.querySelector(`[data-id="${id}"]`) ?? ctl?.querySelector(`[data-id="${id}"]`);
+  return { root, ctl, $ };
 }
 
 /** The no-data state (Paper 12a): a dashed brain, what it will show, and where to add the first learning. */

@@ -14,7 +14,7 @@ const MAXLEN = 9;   // a link longer than this (map units) is near in meaning bu
 
 function mount(ctx) {
   const { THREE, scene, camera, renderer } = ctx, el = ctx.el, abort = new AbortController();
-  const { root, $ } = buildUI(el);
+  const { root, ctl, $ } = buildUI(el, ctx.host);
   const prev = { bg: scene.background, fog: scene.fog, fov: camera.fov, clear: renderer.getClearColor(new THREE.Color()).getHex() };
   scene.background = new THREE.Color(0x000000); scene.fog = new THREE.FogExp2(0x07080c, 0.0032);
   camera.fov = 55; camera.near = 0.1; camera.far = 4000; camera.position.set(0, 25, 150); camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
@@ -65,7 +65,8 @@ function mount(ctx) {
     time = createTime({ $, tl, motion, files: N, onDay: () => view?.onDay() });
     view = createView({ THREE, scene, camera, renderer, el, root, $, api: ctx.api, files, tl, geo, pts, links, base,
       layouts: { all: L.all, rooms: L.rooms, islands: L.islands }, pairsFor, motion, time });
-    $('count').textContent = `${N.toLocaleString()} files · ${chunks.toLocaleString()} chunks${at ? ` · ${at}` : ''}`;
+    const meta = `${N.toLocaleString()} files · ${chunks.toLocaleString()} chunks${at ? ` · ${at}` : ''}`;
+    if (ctx.host && ctl) ctx.host.title({ title: 'brain', meta, icon: ctl.dataset.icon }); else $('count').textContent = meta;
     view.setMode(ctx.options?.mode || 'project'); view.syncSpin(); view.home(); time.setDay(null); time.draw(); view.status();
     parts = { pts, links, linkGeo, geo, motion, time, view };
   }).catch((err) => {
@@ -92,7 +93,7 @@ function mount(ctx) {
         for (const m of [parts.pts, parts.links]) { scene.remove(m); m.material.dispose(); }
         parts.geo.dispose(); parts.linkGeo.dispose();
       }
-      sprite.dispose(); root.remove();
+      sprite.dispose(); root.remove(); ctl?.remove();
       for (const c of hidden) c.visible = true;
       scene.background = prev.bg; scene.fog = prev.fog; camera.fov = prev.fov; camera.updateProjectionMatrix();
     },

@@ -30,7 +30,8 @@ export function createView(o) {
     // edge (Nat 2026-12-07: "the left side fills nicely, the right is just a black edge"). Vertically it sits
     // between the bar and the bottom inset; on narrow scenes the legend along the bottom also bounds it.
     let left = 0, right = W, bottom = H - 16;
-    const top = bar ? bar.t + o.root.querySelector('.bar').offsetHeight + 16 : 72;
+    const barEl = o.root.querySelector('.bar');   // gone from the scene when it lives in the engine's title row
+    const top = barEl ? bar.t + barEl.offsetHeight + 16 : 16;
     if (leg && leg.w > W * 0.4) bottom = leg.t - 16;
     const st = { W, H, w: Math.max(160, right - left), h: Math.max(160, bottom - top), cx: (left + right) / 2, cy: (top + bottom) / 2 };
     o.root.style.setProperty('--stage-x', `${st.cx}px`); o.root.style.setProperty('--stage-y', `${st.cy}px`);
