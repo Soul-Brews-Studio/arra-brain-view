@@ -4,6 +4,7 @@
 // the mouse, a red marker that rides the moving cutoff, ▲ ▼ (hold to keep stepping), Now, ⏮ start and ▶ replay
 // (back to the first day fast, then forward to now paced by files). Keys: ↑ ↓ Esc, R. State is in memory, not the URL.
 import { cutOf, dayLabel } from './brain-data.mjs';
+import { REPLAY } from './brain-ui.mjs';
 
 /** o: { $, tl, motion, files: total, onDay(day|null) } — onDay runs after the day changes (the panel, the camera). */
 export function createTime(o) {
@@ -88,8 +89,9 @@ export function createTime(o) {
   on($('tmNow'), 'click', () => { if (tDay !== null) setDay(null); });
 
   // ---- ⏮ start / ▶ replay: back to the first day (fast), then forward to now in one sweep; press again to stop
-  const setReplayBtn = () => { const b = $('tmReplay'); b.classList.toggle('on', !!replay); b.textContent = replay ? '■ stop' : '▶ replay'; };
+  const setReplayBtn = () => { const b = $('tmReplay'); b.classList.toggle('on', !!replay); b.innerHTML = replay ? REPLAY.stop : REPLAY.play; };
   const stopReplay = () => { replay = null; setReplayBtn(); };
+  setReplayBtn();
   on($('tmStart'), 'click', () => { stopReplay(); setDay(DAYS[0]); });
   function startReplay() {
     if (!DAYS.length) return;

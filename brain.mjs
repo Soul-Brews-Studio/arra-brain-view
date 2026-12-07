@@ -28,8 +28,10 @@ function mount(ctx) {
     g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
   })();
 
-  loadBrain(ctx.api, abort.signal).then(({ files, at, chunks }) => {
+  const msg = $('msg');
+  const load = () => loadBrain(ctx.api, abort.signal).then(({ files, at, chunks }) => {
     if (disposed) return;
+    msg.hidden = true; root.classList.add('ready');
     if (!files.length) { showEmpty(root); return; }
     const N = files.length, tl = timeline(files), raw = conceptLinks(files), L = layouts(files, raw);
     const xyz = Float32Array.from(L.all), base = new Float32Array(N * 3), col = new Float32Array(N * 3);
@@ -66,7 +68,15 @@ function mount(ctx) {
     $('count').textContent = `${N.toLocaleString()} files · ${chunks.toLocaleString()} chunks${at ? ` · ${at}` : ''}`;
     view.setMode(ctx.options?.mode || 'project'); view.syncSpin(); view.home(); time.setDay(null); time.draw(); view.status();
     parts = { pts, links, linkGeo, geo, motion, time, view };
-  }).catch((err) => { if (!disposed) $('status').textContent = `could not load the brain: ${err.message}`; });
+  }).catch((err) => {
+    if (disposed || err?.name === 'AbortError') return;
+    // the error sits where the brain would be, says what failed, and offers the retry (it was a status line)
+    msg.hidden = false;
+    msg.innerHTML = `<b>Could not load the brain</b><span>${String(err?.message ?? err).replace(/[<>&]/g, '')}</span><button class="btn" data-id="retry">Try again</button>`;
+    msg.querySelector('[data-id=retry]').onclick = () => { msg.innerHTML = '<i></i><b>Loading the brain</b><span>every file this Oracle learned, from /api/map3d</span>'; load(); };
+  });
+  load();
+
 
   return {
     tick() {

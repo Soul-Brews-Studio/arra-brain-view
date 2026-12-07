@@ -17,8 +17,13 @@ const fib = (k, n) => {
   return [rad * Math.cos(a), y, rad * Math.sin(a)];
 };
 function robust(a, N) {
-  const m = [0, 0, 0];   // centre first: the camera looks at the origin
-  for (let i = 0; i < N; i++) for (let x = 0; x < 3; x++) m[x] += a[i * 3 + x] / N;
+  // centre on the middle of the 2%..98% box, not the mean: one huge project (timekeeper, 5,733 of 10,322 files)
+  // pulled the mean toward itself and pushed every other cloud off the stage's far edge (2026-12-07)
+  const m = [0, 0, 0];
+  for (let x = 0; x < 3; x++) {
+    const v = Float32Array.from({ length: N }, (_, i) => a[i * 3 + x]).sort();
+    m[x] = (v[Math.floor(N * 0.02)] + v[Math.floor(N * 0.98)]) / 2;
+  }
   for (let i = 0; i < N; i++) for (let x = 0; x < 3; x++) a[i * 3 + x] -= m[x];
   a.centre = m;
   const r = new Float32Array(N);

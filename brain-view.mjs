@@ -21,9 +21,19 @@ export function createView(o) {
   // setViewOffset and the camera backs off until radius 100 (98% of the points, robust()) fits it. brain.html's fixed
   // (0, 25, 150) assumed a full window; in Studio's box it cut the cloud off, then sat it behind the overlays.
   function stage() {
-    const W = o.el.clientWidth || 1, H = o.el.clientHeight || 1, col = Math.max(24, (W - 1200) / 2 + 24);
-    const left = col + 264, right = W - col - 144, top = 72, bottom = H - 16;
-    return { W, H, w: Math.max(200, right - left), h: Math.max(200, bottom - top), cx: (left + right) / 2, cy: (top + bottom) / 2 };
+    // measured from the overlays themselves, so it holds at every width (the bar wraps and the legend widens on
+    // narrow scenes): right of the legend, left of the time column, under the bar
+    const W = o.el.clientWidth || 1, H = o.el.clientHeight || 1, box = o.el.getBoundingClientRect();
+    const rel = (sel) => { const e = o.root.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left - box.left, r: r.right - box.left, t: r.top - box.top, w: r.width }; };
+    const bar = rel('.bar'), leg = rel('.legend'), tm = rel('.tm');
+    let left = 24, right = tm ? tm.l - 24 : W - 24, bottom = H - 16;
+    const top = bar ? bar.t + o.root.querySelector('.bar').offsetHeight + 16 : 72;
+    if (leg && leg.l > W / 2) right = Math.min(right, leg.l - 24);        // legend top right (desktop)
+    else if (leg && leg.w < W * 0.4) left = leg.r + 24;                     // legend at the left
+    else if (leg) bottom = leg.t - 16;                                      // legend along the bottom (narrow)
+    const st = { W, H, w: Math.max(160, right - left), h: Math.max(160, bottom - top), cx: (left + right) / 2, cy: (top + bottom) / 2 };
+    o.root.style.setProperty('--stage-x', `${st.cx}px`); o.root.style.setProperty('--stage-y', `${st.cy}px`);
+    return st;
   }
   const fit = () => {
     const st = stage(), t = Math.tan((camera.fov * Math.PI) / 360);
@@ -97,7 +107,9 @@ export function createView(o) {
   on(canvas, 'wheel', (e) => {
     e.preventDefault(); ray.setFromCamera(ndc(e), camera);
     const toward = ray.ray.direction.clone(), step = Math.min(40, camera.position.distanceTo(target) * 0.12) * Math.sign(-e.deltaY);
-    camera.position.addScaledVector(toward, step); target.addScaledVector(toward, step * 0.6);
+    const next = camera.position.clone().addScaledVector(toward, step), d = next.distanceTo(target.clone().addScaledVector(toward, step * 0.6));
+    if (d < 12 || d > fit() * 2.5) return;
+    camera.position.copy(next); target.addScaledVector(toward, step * 0.6);
   }, { passive: false });
   on($('spin'), 'click', () => { spin = !spin; syncSpin(); });
 
@@ -157,7 +169,7 @@ export function createView(o) {
     }
     if (ids) html += `<div class="hits"><div class="meta">story · ${esc(S.story.key)} · ${ids.length} files · oldest first (blue = old, red = new)</div>${list(ids.slice(0, 300))}</div>`;
     else if (S.hits.length) html += `<div class="hits"><div class="meta">"${esc(S.q)}" · ${S.hits.length} files</div>${list(S.hits.slice(0, 60))}</div>`;
-    panel.innerHTML = html; panel.classList.toggle('open', !!html);
+    panel.innerHTML = html; panel.classList.toggle('open', !!html); o.root.classList.toggle('panel-open', !!html);
     if (f) flyTo(p); else if (ids?.length) flyTo(ids[ids.length - 1]); else if (S.hits.length) flyTo(S.hits[0]);
   }
   const list = (ids) => Array.from(ids).map((i) => `<a data-i="${i}" class="${i === S.p ? 'cur' : ''}">${esc(files[i].title)}<small>${esc(short(files[i].project))} · ${dayLabel(files[i].day)}</small></a>`).join('');
