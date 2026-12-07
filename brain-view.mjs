@@ -66,7 +66,7 @@ export function createView(o) {
   const syncSpin = () => { const b = $('spin'); b.classList.toggle('on', spin); b.querySelector('svg').innerHTML = spin ? PAUSE : PLAY; };
   const home = () => { target.set(0, 0, 0); camera.position.copy(HOME[S.layout]()); camera.lookAt(target); };
   const flyTo = (i) => { target.set(xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]); camera.position.copy(target).add(new THREE.Vector3(0, 10, 45)); camera.lookAt(target); spin = false; syncSpin(); };
-  let drag = null, down = null, hover = -1;
+  let drag = null, down = null, hover = -1, tipHide = 0;
   on(canvas, 'pointerdown', (e) => {
     down = [e.clientX, e.clientY]; if (e.button !== 0) return;
     const h = hitAt(e), pivot = h ? new THREE.Vector3(xyz[h.index * 3], xyz[h.index * 3 + 1], xyz[h.index * 3 + 2]) : target.clone();
@@ -80,12 +80,19 @@ export function createView(o) {
       camera.position.sub(drag.pivot).applyQuaternion(q).add(drag.pivot); target.sub(drag.pivot).applyQuaternion(q).add(drag.pivot); camera.quaternion.premultiply(q);
       return;
     }
-    const h = hitAt(e); hover = h ? h.index : -1; canvas.style.cursor = hover >= 0 ? 'pointer' : 'grab';
-    const t = $('tip'), r = o.el.getBoundingClientRect();
-    if (hover >= 0) { const f = files[hover]; t.style.display = 'block'; t.style.left = `${e.clientX - r.left + 12}px`; t.style.top = `${e.clientY - r.top + 12}px`; t.textContent = `${f.title} · ${short(f.project)} · ${dayLabel(f.day)}`; }
-    else t.style.display = 'none';
+    // The tooltip used to show/hide on every pointermove: over a spinning cloud the raycast hits and misses many
+    // times a second, so it blinked (Nat 2026-12-07). Now a hit shows it at once and a miss hides it only after
+    // 220 ms without any hit; it fades (opacity) instead of toggling display, and follows the mouse.
+    const h = hitAt(e), t = $('tip'), r = o.el.getBoundingClientRect();
+    t.style.left = `${e.clientX - r.left + 14}px`; t.style.top = `${e.clientY - r.top + 14}px`;
+    if (h) {
+      hover = h.index; clearTimeout(tipHide); tipHide = 0; canvas.style.cursor = 'pointer';
+      const f = files[hover]; t.textContent = `${f.title} · ${short(f.project)} · ${dayLabel(f.day)}`; t.classList.add('on');
+    } else if (hover >= 0 && !tipHide) {
+      tipHide = setTimeout(() => { hover = -1; tipHide = 0; t.classList.remove('on'); canvas.style.cursor = 'grab'; }, 220);
+    }
   });
-  on(canvas, 'pointerleave', () => { $('tip').style.display = 'none'; hover = -1; });
+  on(canvas, 'pointerleave', () => { clearTimeout(tipHide); tipHide = 0; $('tip').classList.remove('on'); hover = -1; });
   on(canvas, 'pointerup', (e) => { drag = null; if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4 && hover >= 0) open(hover); down = null; });
   on(canvas, 'wheel', (e) => {
     e.preventDefault(); ray.setFromCamera(ndc(e), camera);

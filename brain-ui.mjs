@@ -32,7 +32,7 @@ const CSS = `
 .bv .hits{margin-top:14px;border-top:1px solid var(--line);padding-top:10px;font-size:12px;color:var(--dim)}
 .bv .hits a{display:block;color:var(--fg);text-decoration:none;font-size:12.5px;padding:4px 0;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.04)}
 .bv .hits a:hover,.bv .hits a.cur{color:var(--accent)}.bv .hits a small{color:var(--dim);display:block}
-.bv .tip{position:absolute;pointer-events:none;background:rgba(0,0,0,.82);border:1px solid var(--line);padding:4px 8px;border-radius:6px;font-size:12px;display:none;max-width:340px;z-index:3}
+.bv .tip{position:absolute;pointer-events:none;background:rgba(0,0,0,.82);border:1px solid var(--line);padding:4px 8px;border-radius:6px;font-size:12px;opacity:0;transition:opacity .12s ease;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px;z-index:3}.bv .tip.on{opacity:1}
 .bv .status{position:absolute;right:calc(var(--col) + 144px);bottom:16px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;transition:right .25s ease}
 .bv .isl{position:absolute;left:0;top:0;font-size:12px;color:var(--fg);text-shadow:0 0 6px #000,0 0 2px #000;white-space:nowrap;transform:translate(-50%,-100%);opacity:0;transition:opacity .4s}
 .bv .isl small{color:var(--dim)}.bv.sep .isl{opacity:.92}
