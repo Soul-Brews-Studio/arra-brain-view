@@ -33,7 +33,29 @@ function robust(a, N) {
   return f;
 }
 
-export function layouts(files, pairs) {
+// copy positions and pairs into the module's memory, run relax + robust there, copy positions (and the centre robust()
+// keeps) back. Same bytes as the JS passes below: tests/equiv.test.mjs
+function wasmPasses(w, all, N, pairs) {
+  const pos = w.alloc_f32(N * 3), lk = w.alloc_u32(pairs.length), mid = w.alloc_f64(3);
+  new Float32Array(w.memory.buffer, pos, N * 3).set(all);
+  new Uint32Array(w.memory.buffer, lk, pairs.length).set(pairs);
+  w.relax(pos, N, lk, pairs.length / 2, 18, 2.5, 0.05);
+  w.robust(pos, N, mid);
+  all.set(new Float32Array(w.memory.buffer, pos, N * 3));
+  all.centre = [...new Float64Array(w.memory.buffer, mid, 3)];
+  w.free_f32(pos, N * 3); w.free_u32(lk, pairs.length); w.free_f64(mid, 3);
+}
+
+/** brain_layout.wasm through the host (ui[]); null when it is missing, so the JS passes run instead. */
+export async function loadLayoutWasm(host) {
+  try {
+    if (!host?.ui) return null;
+    const { instance } = await WebAssembly.instantiateStreaming(fetch(host.ui('brain_layout.wasm')), {});
+    return instance.exports;
+  } catch { return null; }
+}
+
+export function layouts(files, pairs, wasm = null) {
   const N = files.length, rand = rng(7);
   const groups = new Map();
   files.forEach((f, i) => { if (!groups.has(f.project)) groups.set(f.project, []); groups.get(f.project).push(i); });
@@ -71,18 +93,25 @@ export function layouts(files, pairs) {
   }
   const all = new Float32Array(N * 3);
   projects.forEach((p, k) => { for (const i of p.idx) for (let x = 0; x < 3; x++) all[i * 3 + x] = C[k][x] + local[i * 3 + x]; });
+  // ---- the links pull (18 soft passes toward a rest length), then centre and scale: in WebAssembly when the
+  // plugin's brain_layout.wasm loaded (wasm/src/lib.rs, the same maths), otherwise here
+  const t0 = performance.now();
+  if (wasm) wasmPasses(wasm, all, N, pairs);
+  else {
   // ---- the links pull: a few soft passes, each link shortened a little toward a rest length
-  for (let it = 0; it < 18; it++) {
-    for (let k = 0; k < pairs.length; k += 2) {
-      const a = pairs[k] * 3, b = pairs[k + 1] * 3;
-      const dx = all[b] - all[a], dy = all[b + 1] - all[a + 1], dz = all[b + 2] - all[a + 2], L = Math.hypot(dx, dy, dz);
-      if (L < 2.5) continue;
-      const m = (0.05 * (L - 2.5)) / L;
-      all[a] += dx * m; all[a + 1] += dy * m; all[a + 2] += dz * m;
-      all[b] -= dx * m; all[b + 1] -= dy * m; all[b + 2] -= dz * m;
+    for (let it = 0; it < 18; it++) {
+      for (let k = 0; k < pairs.length; k += 2) {
+        const a = pairs[k] * 3, b = pairs[k + 1] * 3;
+        const dx = all[b] - all[a], dy = all[b + 1] - all[a + 1], dz = all[b + 2] - all[a + 2], L = Math.hypot(dx, dy, dz);
+        if (L < 2.5) continue;
+        const m = (0.05 * (L - 2.5)) / L;
+        all[a] += dx * m; all[a + 1] += dy * m; all[a + 2] += dz * m;
+        all[b] -= dx * m; all[b + 1] -= dy * m; all[b + 2] -= dz * m;
+      }
     }
+    robust(all, N);
   }
-  robust(all, N);
+  const ms = performance.now() - t0;
   // ---- Separate: islands on a sunflower spiral, largest first, none overlapping
   const rooms = new Float32Array(N * 3), islands = [];
   projects.forEach((p, k) => {
@@ -99,5 +128,5 @@ export function layouts(files, pairs) {
   });
   const f = robust(rooms, N);
   for (const isl of islands) { isl.c = isl.c.map((v, x) => (v - rooms.centre[x]) * f); isl.r *= f; }
-  return { all, rooms, islands, projects: P };
+  return { all, rooms, islands, projects: P, timing: { ms, engine: wasm ? 'wasm' : 'js' } };
 }

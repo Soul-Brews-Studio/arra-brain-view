@@ -5,7 +5,7 @@
   "entry": "./index.ts",
   "tier": "extra",
   "pages": [{ "path": "/map?view=brain", "mjs": "brain.mjs" }],
-  "ui": ["brain-data.mjs", "brain-layout.mjs", "brain-ui.mjs", "brain-motion.mjs", "brain-time.mjs", "brain-view.mjs"],
+  "ui": ["brain-data.mjs", "brain-layout.mjs", "brain-ui.mjs", "brain-motion.mjs", "brain-time.mjs", "brain-view.mjs", "brain_layout.wasm"],
   "menu": [{ "section": "memory", "label": "Brain", "path": "/map?view=brain" }],
   "configSchema": {
     "type": "object",

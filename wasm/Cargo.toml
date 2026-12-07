@@ -1,0 +1,17 @@
+[package]
+name = "brain_layout"
+version = "0.1.0"
+edition = "2021"
+description = "brain-view's layout passes in WebAssembly: pull files along their links, then centre and scale the cloud"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

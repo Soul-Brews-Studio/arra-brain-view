@@ -9,10 +9,15 @@ export const short = (p) => String(p || 'unknown').split('/').pop();
 const bkkDay = (unixS) => Math.floor((unixS + 7 * 3600) / DAY);
 const clean = (cs) => (Array.isArray(cs) ? cs.filter((c) => typeof c === 'string' && c.length > 2 && !c.includes('/')).slice(0, 6) : []);
 
-export async function loadBrain(api, signal) {
-  const res = await fetch(api('/api/map3d'), { signal });
-  if (!res.ok) throw new Error(`GET /api/map3d: HTTP ${res.status}`);
-  const body = await res.json();
+export async function loadBrain(api, signal, host) {
+  // the host sends the data in when it can (host.data, shared and cached across plugins); fetch is the fallback
+  let body;
+  if (host?.data) body = await host.data('map3d');
+  else {
+    const res = await fetch(api('/api/map3d'), { signal });
+    if (!res.ok) throw new Error(`GET /api/map3d: HTTP ${res.status}`);
+    body = await res.json();
+  }
   const docs = Array.isArray(body?.documents) ? body.documents : [];
   return { total: Number(body?.total) || docs.length, chunks: docs.length, at: String(body?.pca_info?.computed_at ?? '').slice(0, 10), files: filesOf(docs) };
 }

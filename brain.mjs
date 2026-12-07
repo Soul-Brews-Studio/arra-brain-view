@@ -4,7 +4,7 @@
 // time machine that replays how the brain grew, with lightning on every new link. Visualization only: it reads
 // GET /api/map3d and GET /api/v1/search and serves nothing.
 import { conceptLinks, loadBrain, timeline } from './brain-data.mjs';
-import { layouts } from './brain-layout.mjs';
+import { layouts, loadLayoutWasm } from './brain-layout.mjs';
 import { buildUI, showEmpty } from './brain-ui.mjs';
 import { createMotion } from './brain-motion.mjs';
 import { createTime } from './brain-time.mjs';
@@ -29,11 +29,11 @@ function mount(ctx) {
   })();
 
   const msg = $('msg');
-  const load = () => loadBrain(ctx.api, abort.signal).then(({ files, at, chunks }) => {
+  const load = () => Promise.all([loadBrain(ctx.api, abort.signal, ctx.host), loadLayoutWasm(ctx.host)]).then(([{ files, at, chunks }, wasm]) => {
     if (disposed) return;
     msg.hidden = true; root.classList.add('ready');
     if (!files.length) { showEmpty(root); return; }
-    const N = files.length, tl = timeline(files), raw = conceptLinks(files), L = layouts(files, raw);
+    const N = files.length, tl = timeline(files), raw = conceptLinks(files), L = layouts(files, raw, wasm);
     const xyz = Float32Array.from(L.all), base = new Float32Array(N * 3), col = new Float32Array(N * 3);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(xyz, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -66,6 +66,7 @@ function mount(ctx) {
     view = createView({ THREE, scene, camera, renderer, el, root, $, api: ctx.api, files, tl, geo, pts, links, base,
       layouts: { all: L.all, rooms: L.rooms, islands: L.islands }, pairsFor, motion, time });
     const meta = `${N.toLocaleString()} files · ${chunks.toLocaleString()} chunks${at ? ` · ${at}` : ''}`;
+    root.dataset.layoutEngine = `${L.timing.engine} ${L.timing.ms.toFixed(1)} ms`;   // for measuring; the title stays as it was
     if (ctx.host && ctl) ctx.host.title({ title: 'brain', meta, icon: ctl.dataset.icon }); else $('count').textContent = meta;
     view.setMode(ctx.options?.mode || 'project'); view.syncSpin(); view.home(); time.setDay(null); time.draw(); view.status();
     parts = { pts, links, linkGeo, geo, motion, time, view };
