@@ -26,19 +26,29 @@ export function createView(o) {
     const W = o.el.clientWidth || 1, H = o.el.clientHeight || 1, box = o.el.getBoundingClientRect();
     const rel = (sel) => { const e = o.root.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left - box.left, r: r.right - box.left, t: r.top - box.top, w: r.width }; };
     const bar = rel('.bar'), leg = rel('.legend'), tm = rel('.tm');
-    let left = 24, right = tm ? tm.l - 24 : W - 24, bottom = H - 16;
+    // Horizontally the cloud uses the whole canvas, centred on it, and the legend and time column float over its
+    // edge (Nat 2026-12-07: "the left side fills nicely, the right is just a black edge"). Vertically it sits
+    // between the bar and the bottom inset; on narrow scenes the legend along the bottom also bounds it.
+    let left = 0, right = W, bottom = H - 16;
     const top = bar ? bar.t + o.root.querySelector('.bar').offsetHeight + 16 : 72;
-    if (leg && leg.l > W / 2) right = Math.min(right, leg.l - 24);        // legend top right (desktop)
-    else if (leg && leg.w < W * 0.4) left = leg.r + 24;                     // legend at the left
-    else if (leg) bottom = leg.t - 16;                                      // legend along the bottom (narrow)
+    if (leg && leg.w > W * 0.4) bottom = leg.t - 16;
     const st = { W, H, w: Math.max(160, right - left), h: Math.max(160, bottom - top), cx: (left + right) / 2, cy: (top + bottom) / 2 };
     o.root.style.setProperty('--stage-x', `${st.cx}px`); o.root.style.setProperty('--stage-y', `${st.cy}px`);
     return st;
   }
+  // Fit the cloud's real extent, not a sphere: the 2%..98% span of x and y of the current layout. The cloud is
+  // wider than tall, so a sphere fit left wide screens with a black band each side (Nat 2026-12-07).
+  const extents = {};
+  const extent = (name) => extents[name] ??= [0, 1, 2].map((ax) => {
+    const P = o.layouts[name], v = Float32Array.from({ length: N }, (_, i) => P[i * 3 + ax]).sort();
+    return Math.max(20, v[Math.floor(N * 0.98)] - v[Math.floor(N * 0.02)]);
+  });
   const fit = () => {
-    const st = stage(), t = Math.tan((camera.fov * Math.PI) / 360);
+    const st = stage(), t = Math.tan((camera.fov * Math.PI) / 360), [ex, ey, ez] = extent(S.layout);
     camera.setViewOffset(st.W, st.H, st.W / 2 - st.cx, st.H / 2 - st.cy, st.W, st.H);
-    return Math.max((100 * st.H) / (st.h * t), (100 * st.H) / (st.w * t)) * 1.06;
+    // pixels per world unit at distance d is (H / 2) / (d * t). The front of the cloud is ez / 2 nearer the camera
+    // and looks bigger; a quarter of the depth covers it without shrinking the cloud; keep 6% air in the stage
+    return ez * 0.25 + Math.max((ex * st.H) / (2 * t * st.w * 0.94), (ey * st.H) / (2 * t * st.h * 0.88));
   };
   const ro = new ResizeObserver(() => fit()); ro.observe(o.el); off.push(() => ro.disconnect());   // keep the stage centre on resize
   const HOME = { all: () => new THREE.Vector3(0, fit() * 0.17, fit()), rooms: () => new THREE.Vector3(0, 0, fit()) };
