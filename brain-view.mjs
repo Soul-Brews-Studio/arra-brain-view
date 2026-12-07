@@ -189,12 +189,17 @@ export function createView(o) {
     }
     if (ids) html += `<div class="hits"><div class="meta">story · ${esc(S.story.key)} · ${ids.length} files · oldest first (blue = old, red = new)</div>${list(ids.slice(0, 300))}</div>`;
     else if (S.hits.length) html += `<div class="hits"><div class="meta">"${esc(S.q)}" · ${S.hits.length} files</div>${list(S.hits.slice(0, 60))}</div>`;
+    if (html) html = '<button class="x" data-close title="Close (Esc)" aria-label="Close (Esc)">×</button>' + html;
     panel.innerHTML = html; panel.classList.toggle('open', !!html); o.root.classList.toggle('panel-open', !!html); pin.to(f ? p : -1); if (hover < 0) halo.at(p);
     if (f) flyTo(p); else if (ids?.length) flyTo(ids[ids.length - 1]); else if (S.hits.length) flyTo(S.hits[0]);
   }
   const list = (ids) => Array.from(ids).map((i) => `<a data-i="${i}" class="${i === S.p ? 'cur' : ''}">${esc(files[i].title)}<small>${esc(short(files[i].project))} · ${dayLabel(files[i].day)}</small></a>`).join('');
   function open(i) { S.p = i; clearTimeout(tipHide); tipHide = 0; hover = -1; $('tip').classList.remove('on'); render(); }
+  // Esc or × closes the popup (Nat 2026-12-08): the file, its story and the search hits go; the camera stays put
+  function close() { Object.assign(S, { p: -1, story: null, hits: [], q: '' }); render(); status(); }
+  on(window, 'keydown', (e) => { if (e.key === 'Escape' && $('panel').classList.contains('open')) { e.preventDefault(); close(); } });
   on($('panel'), 'click', (e) => {
+    if (e.target.closest('[data-close]')) { close(); return; }
     const g = e.target.closest('[data-go]'); if (g) { if (+g.dataset.go >= 0) open(+g.dataset.go); return; }
     const s = e.target.closest('[data-story]');
     if (s) { const v = s.dataset.story; S.story = v === 'project' ? { kind: 'project', key: files[S.p].project } : { kind: 'concept', key: v.slice(8) }; render(); return; }

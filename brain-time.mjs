@@ -113,7 +113,7 @@ export function createTime(o) {
     if (e.key === 'r' || e.key === 'R') startReplay();
     else if (e.key === 'ArrowUp') { e.preventDefault(); stepDay(-1); }
     else if (e.key === 'ArrowDown' && tDay !== null) { e.preventDefault(); stepDay(1); }
-    else if (e.key === 'Escape' && tDay !== null) setDay(null);
+    else if (e.key === 'Escape' && tDay !== null && !$('panel')?.classList.contains('open')) setDay(null);   // an open popup takes Esc first
   });
   const ro = new ResizeObserver(draw); ro.observe(track); off.push(() => ro.disconnect());
 
