@@ -1,0 +1,103 @@
+// brain-ui.mjs: the overlay. Markup and CSS are maw brain's lib/brain.html (nat-build-with-oracle/maw-atlas, MIT), the
+// same colours and sizes, scoped under .bv and positioned in the scene's own box (ctx.el) instead of the window.
+const I = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
+const BRAIN = '<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M12 5v13"/>';
+const F = 'font-family:-apple-system,system-ui,sans-serif';
+const CSS = `
+.bv{--fg:#e8e6df;--dim:#8a8a93;--panel:rgba(16,18,26,.88);--line:rgba(255,255,255,.08);--accent:#7cc4ff;position:absolute;inset:0;pointer-events:none;color:var(--fg);font:14px/1.5 -apple-system,system-ui,"Noto Sans Thai",sans-serif;overflow:hidden;z-index:1}
+.bv *{box-sizing:border-box}.bv button,.bv input,.bv a,.bv .legend,.bv .panel,.bv .tm,.bv .search,.bv .empty{pointer-events:auto}
+.bv .bar{position:absolute;top:14px;left:14px;right:14px;display:flex;gap:10px;align-items:center;flex-wrap:nowrap}
+.bv .brand{font-weight:650;letter-spacing:.02em;display:flex;gap:8px;align-items:center;flex:0 1 auto;min-width:0;white-space:nowrap}
+.bv .brand small{color:var(--dim);font-weight:400;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.bv .search{display:flex;align-items:center;gap:6px;flex:0 1 340px;min-width:140px;height:36px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin-left:auto;backdrop-filter:blur(8px)}
+.bv .search input{background:none;border:0;outline:0;color:var(--fg);width:100%;min-width:0;font:inherit;text-overflow:ellipsis}
+.bv .btn{flex:none;white-space:nowrap;height:36px;background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:7px 9px;cursor:pointer;display:flex;align-items:center;gap:6px;backdrop-filter:blur(8px);font:inherit;text-decoration:none}
+.bv .btn:hover{border-color:rgba(255,255,255,.25)}.bv .btn.on{border-color:rgba(124,196,255,.55);color:var(--accent)}
+.bv svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bv .seg{display:flex;flex:none;height:36px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;backdrop-filter:blur(8px)}
+.bv .seg button{background:none;border:0;color:var(--dim);border-radius:7px;padding:0 9px;cursor:pointer;font:inherit;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.bv .seg button:hover{color:var(--fg)}.bv .seg button.on{background:rgba(124,196,255,.14);color:var(--accent)}
+.bv .legend{position:absolute;left:14px;bottom:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;max-height:52%;overflow:auto;backdrop-filter:blur(8px);width:270px}
+.bv .legend h4{margin:0 0 6px;font-size:12px;color:var(--dim);font-weight:500;text-transform:uppercase;letter-spacing:.08em}
+.bv .modes{display:flex;gap:4px;margin-bottom:8px}
+.bv .modes button{flex:1;background:none;border:1px solid var(--line);color:var(--dim);border-radius:7px;padding:3px 0;cursor:pointer;font-size:12px;${F}}
+.bv .modes button.on{color:var(--fg);border-color:rgba(255,255,255,.3)}
+.bv .fam{display:flex;align-items:center;gap:8px;cursor:pointer;padding:2px 0;font-size:13px;user-select:none}
+.bv .fam.off{opacity:.3}.bv .fam i{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.bv .fam .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bv .fam .n{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums}
+.bv .panel{position:absolute;right:14px;top:64px;bottom:14px;width:min(440px,42%);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;overflow:auto;backdrop-filter:blur(10px);transform:translateX(calc(100% + 20px));transition:transform .25s ease}
+.bv .panel.open{transform:none}.bv .panel h3{margin:0 0 4px;font-size:16px;word-break:break-word}.bv .panel .meta{color:var(--dim);font-size:12px;margin-bottom:10px}
+.bv .panel .nav{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}.bv .panel .nav .btn{height:30px;font-size:13px}
+.bv .msg{font-size:13.5px;line-height:1.6;margin:0 0 6px;white-space:pre-wrap;word-break:break-word;color:#c9c6bc}
+.bv .hits{margin-top:14px;border-top:1px solid var(--line);padding-top:10px;font-size:12px;color:var(--dim)}
+.bv .hits a{display:block;color:var(--fg);text-decoration:none;font-size:12.5px;padding:4px 0;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.04)}
+.bv .hits a:hover,.bv .hits a.cur{color:var(--accent)}.bv .hits a small{color:var(--dim);display:block}
+.bv .tip{position:absolute;pointer-events:none;background:rgba(0,0,0,.82);border:1px solid var(--line);padding:4px 8px;border-radius:6px;font-size:12px;display:none;max-width:340px;z-index:3}
+.bv .status{position:absolute;right:14px;bottom:14px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums;max-width:calc(100% - 320px);text-align:right;transition:right .25s ease}
+.bv .isl{position:absolute;left:0;top:0;font-size:12px;color:var(--fg);text-shadow:0 0 6px #000,0 0 2px #000;white-space:nowrap;transform:translate(-50%,-100%);opacity:0;transition:opacity .4s}
+.bv .isl small{color:var(--dim)}.bv.sep .isl{opacity:.92}
+.bv .panel.open~.status,.bv .panel.open~.tm{right:calc(min(440px,42%) + 28px)}
+.bv .tm{position:absolute;right:14px;top:64px;bottom:44px;width:118px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;transition:right .25s ease;user-select:none}
+.bv .tm button{width:28px;height:24px;background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;transition:transform .1s,border-color .1s}
+.bv .tm button:hover:not(:disabled){border-color:rgba(255,255,255,.3)}.bv .tm button.held{border-color:#ff4d4d;color:#ff6b6b;transform:scale(.94)}.bv .tm button:disabled{opacity:.35;cursor:default}
+.bv .tm-track{position:relative;flex:1;width:100%;cursor:pointer;touch-action:none}
+.bv .tm-track::before{content:"";position:absolute;right:-6px;top:-4px;bottom:-4px;width:46px;border-radius:10px;background:rgba(255,255,255,0);transition:background .2s}
+.bv .tm-track:hover::before,.bv .tm-track.drag::before{background:rgba(255,255,255,.045)}
+.bv .tm-sel{position:absolute;right:0;left:0;height:0;pointer-events:none;transition:opacity .4s;opacity:0}
+.bv .tm-sel.on{opacity:1}.bv .tm-sel::after{content:"";position:absolute;right:0;width:34px;height:3px;border-radius:2px;background:#ff4d4d;transform:translateY(-50%);box-shadow:0 0 10px #ff4d4d}
+.bv .tm-sel span{position:absolute;right:40px;transform:translateY(-50%);font:600 11.5px/1 -apple-system,system-ui,sans-serif;color:#ff6b6b;white-space:nowrap;background:rgba(0,0,0,.6);padding:3px 6px;border-radius:5px}
+.bv .tm-track i{position:absolute;right:0;height:1px;background:rgba(255,255,255,.32);transform:translateY(-50%);transition:width .14s ease-out,background .14s}
+.bv .tm-track i.past{background:rgba(255,255,255,.55)}.bv .tm-track i.hov{background:var(--accent);height:2px}.bv .tm-track i.sel{background:#ff4d4d;height:2px}
+.bv .tm-track b{position:absolute;right:26px;font:500 10.5px/1 -apple-system,system-ui,sans-serif;color:var(--dim);transform:translateY(-50%);white-space:nowrap;pointer-events:none}
+.bv .tm-track b.sel{color:#ff6b6b}.bv .tm-track b.hov{color:var(--accent);font-size:12px;background:rgba(0,0,0,.75);padding:3px 6px;border-radius:5px;z-index:2}
+.bv .tm-now{font:600 11px/1 -apple-system,system-ui,sans-serif;color:#ff4d4d;cursor:pointer;padding:2px 0}.bv .tm-now.off{color:var(--dim)}
+.bv .tm-cap{font-size:10.5px;color:var(--dim);text-align:right}
+.bv .tm-play{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.bv .tm .tm-play button{width:auto;font:600 12px/1 -apple-system,system-ui,sans-serif;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:8px;min-height:34px;padding:0 12px;white-space:nowrap}
+.bv .tm .tm-play button:hover{background:rgba(255,255,255,.16)}
+.bv .tm .tm-play .rp{background:#ff4d4d;border-color:#ff4d4d}.bv .tm .tm-play .rp:hover{background:#ff6b6b}.bv .tm .tm-play .rp.on{background:rgba(255,77,77,.2);color:#ff8a8a}
+.bv .tm-big{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) scale(.97);text-align:center;opacity:0;transition:opacity .5s ease,transform .5s ease}
+.bv .tm-big.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.bv .zap{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,rgba(190,220,255,.32),rgba(120,160,255,.08) 45%,rgba(0,0,0,0) 75%);opacity:0;z-index:5}
+.bv .tm-big b{display:block;font:200 68px/1.05 -apple-system,system-ui,sans-serif;letter-spacing:.03em;color:#fff;text-shadow:0 0 28px rgba(0,0,0,.95);font-variant-numeric:tabular-nums}
+.bv .tm-big small{display:block;margin-top:8px;font-size:14px;color:#c9c6bc;text-shadow:0 0 10px #000;font-variant-numeric:tabular-nums}
+.bv .empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;background:#000}
+.bv .empty h2{margin:6px 0 0;font-size:22px;font-weight:600}.bv .empty p{margin:0;max-width:420px;color:var(--dim);font-size:14px}
+.bv .empty svg{width:220px;height:170px;stroke:rgba(255,255,255,.22);stroke-dasharray:6 6;fill:none;stroke-width:1.5}`;
+
+const HTML = `
+<div class="bar">
+  <span class="brand">${I(BRAIN)}brain <small data-id="count"></small></span>
+  <label class="search">${I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>')}<input data-id="q" placeholder="ค้นหา… แล้วกด Enter"></label>
+  <div class="seg" data-id="layoutSeg" title="Combined: every project in one space · Separate: each project its own island"><button data-layout="all" class="on">${I('<circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/>')}<span>Combined</span></button><button data-layout="rooms">${I('<circle cx="5" cy="12" r="3"/><circle cx="12" cy="12" r="3"/><circle cx="19" cy="12" r="3"/>')}<span>Separate</span></button></div>
+  <button class="btn" data-id="links" title="links on / off">${I('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/>')}<span data-id="linksLabel">links: on</span></button>
+  <button class="btn on" data-id="spin" title="auto-rotate">${I('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>')}</button>
+  <button class="btn" data-id="reset" title="clear search, story and the open point">${I('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>')}</button>
+</div>
+<div class="legend"><div class="modes"><button data-m="project" class="on">project</button><button data-m="concept">concept</button><button data-m="month">month</button></div><h4 data-id="legendTitle"></h4><div data-id="fams"></div></div>
+<aside class="panel" data-id="panel"></aside>
+<div class="tm" data-id="tm" title="Time machine: click a day to see the brain as it was that day"><div class="tm-cap">time machine</div><div class="tm-play"><button data-id="tmStart" title="jump to the first day">⏮ start</button><button class="rp" data-id="tmReplay" title="replay: back to the first day, then forward to now (R)">▶ replay</button></div><button data-id="tmUp" title="earlier day (hold to keep going back)">▲</button><div class="tm-track" data-id="tmTrack"><div data-id="tmTicks"></div><div class="tm-sel" data-id="tmSel"><span></span></div></div><button data-id="tmDown" title="later day (hold to replay forward)">▼</button><div class="tm-now" data-id="tmNow" title="back to now">Now</div></div>
+<div class="tip" data-id="tip"></div>
+<div class="zap" data-id="zap"></div>
+<div class="tm-big" data-id="tmBig"><b data-id="tmBigDay"></b><small data-id="tmBigN"></small></div>
+<div data-id="isls"></div>
+<div class="status" data-id="status">loading the brain…</div>`;
+
+export function buildUI(el) {
+  const root = document.createElement('div');
+  root.className = 'bv';
+  root.innerHTML = `<style>${CSS}</style>${HTML}`;
+  el.appendChild(root);
+  const $ = (id) => root.querySelector(`[data-id="${id}"]`);
+  return { root, $ };
+}
+
+/** The no-data state (Paper 12a): a dashed brain, what it will show, and where to add the first learning. */
+export function showEmpty(root) {
+  const box = document.createElement('div');
+  box.className = 'empty';
+  box.innerHTML = `<svg viewBox="0 0 24 24">${BRAIN}</svg><h2>No brain yet</h2><p>The brain draws one point for every file this Oracle has learned, joined to the files that share its concepts, and replays how it grew. Nothing is indexed yet.</p><a class="btn" href="/learn">Add a learning</a>`;
+  root.appendChild(box);
+}
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

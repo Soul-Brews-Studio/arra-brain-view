@@ -1,0 +1,17 @@
+{
+  "name": "brain-view",
+  "version": "0.1.0",
+  "description": "Memory > Brain: every learned file as a glowing point, linked by shared concepts, with a time machine that replays how the brain grew (lightning on every new link). Visualization only.",
+  "entry": "./index.ts",
+  "tier": "extra",
+  "pages": [{ "path": "/map?view=brain", "mjs": "brain.mjs" }],
+  "ui": ["brain-data.mjs", "brain-layout.mjs", "brain-ui.mjs", "brain-motion.mjs", "brain-time.mjs", "brain-view.mjs"],
+  "menu": [{ "section": "memory", "label": "Brain", "path": "/map?view=brain" }],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "mode": { "type": "string", "enum": ["project", "concept", "month"], "default": "project", "description": "Colour the points by project, first concept or month" },
+      "motion": { "type": "boolean", "default": true, "description": "Sweeps, eased paint and lightning; off = jump" }
+    }
+  }
+}

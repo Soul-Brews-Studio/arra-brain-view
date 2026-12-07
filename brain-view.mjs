@@ -1,0 +1,178 @@
+// brain-view.mjs: everything the hand does to the brain. Interaction as maw brain's lib/brain.html (MIT): drag turns
+// the brain around the point under the mouse, wheel zooms toward the cursor, it spins until touched; hover names a
+// file, a click opens it (its project lit, earlier/later, its concepts, a story line from old = blue to new = red);
+// Enter searches (arra full-text) and lights the hits; the legend switches colour mode and hides groups; Combined /
+// Separate glide the points between the two layouts. State lives here, not in the URL (Studio owns the URL).
+import { buildMode, dayLabel, short } from './brain-data.mjs';
+import { esc } from './brain-ui.mjs';
+import { expo } from './brain-motion.mjs';
+
+const GLIDE = 1600, PAUSE = '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', PLAY = '<path d="M7 5v14l11-7z"/>';
+
+/** o: { THREE, scene, camera, renderer, el, root, $, api, files, tl, geo, pts, links, base, layouts, pairsFor(name), motion, time } */
+export function createView(o) {
+  const { THREE, camera, renderer, $, files, geo } = o, N = files.length, xyz = geo.attributes.position.array, canvas = renderer.domElement;
+  const off = [], on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); off.push(() => t.removeEventListener(ev, fn, opt)); };
+  const S = { mode: 'project', layout: 'all', q: '', p: -1, story: null, hits: [] };
+  let modeKeys = null, hidden = new Set(), focus = null, spin = true, glide = null, storyLine = null, storyIds = null;
+  const target = new THREE.Vector3(), HOME = { all: new THREE.Vector3(0, 25, 150), rooms: new THREE.Vector3(0, 0, 215) };
+
+  // ---- colour mode + legend
+  const DIM = N > 20000 ? 0.42 : 0.7, projSize = new Map();
+  for (const f of files) projSize.set(f.project, (projSize.get(f.project) || 0) + 1);
+  function setMode(m) {
+    const b = buildMode(THREE, m, files); S.mode = m; modeKeys = b.keys; hidden = new Set();
+    const OTHER = b.entries.find((e) => e.key === -1)?.color ?? new THREE.Color(0x4a5470), cmap = new Map(b.entries.map((e) => [e.key, e.color]));
+    // a very big project is thousands of additive points in one cloud: each one fainter, so it glows instead of going white
+    for (let i = 0; i < N; i++) {
+      const c = cmap.get(modeKeys[i]) || OTHER, d = DIM * Math.min(1, (300 / projSize.get(files[i].project)) ** 0.25);
+      o.base[i * 3] = c.r * d; o.base[i * 3 + 1] = c.g * d; o.base[i * 3 + 2] = c.b * d;
+    }
+    $('legendTitle').textContent = b.title;
+    $('fams').innerHTML = b.entries.map((e) => `<div class="fam" data-k="${e.key}"><i style="background:#${e.color.getHexString()}"></i><span class="t">${esc(e.label)}</span><span class="n">${e.n.toLocaleString()}</span></div>`).join('');
+    o.root.querySelectorAll('.modes button').forEach((x) => x.classList.toggle('on', x.dataset.m === m));
+    o.motion.paint();
+  }
+  const isOn = (i) => !hidden.has(modeKeys ? modeKeys[i] : -1);
+  const visible = (i) => isOn(i) && files[i].t0 < o.motion.tCut;
+  on(o.root.querySelector('.modes'), 'click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.m !== S.mode) setMode(b.dataset.m); });
+  on($('fams'), 'click', (e) => { const el = e.target.closest('.fam'); if (!el) return; const k = +el.dataset.k; hidden.has(k) ? hidden.delete(k) : hidden.add(k); el.classList.toggle('off'); o.motion.paint(); });
+
+  // ---- camera: own orbit (no addons in ctx): drag turns around the pivot, wheel zooms toward the cursor, spin
+  const ray = new THREE.Raycaster(); ray.params.Points.threshold = N > 20000 ? 0.7 : 1.2;
+  const mouse = new THREE.Vector2(), ndc = (e) => { const r = canvas.getBoundingClientRect(); return mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
+  const hitAt = (e) => { ray.setFromCamera(ndc(e), camera); return ray.intersectObject(o.pts).find((h) => visible(h.index)); };
+  const syncSpin = () => { const b = $('spin'); b.classList.toggle('on', spin); b.querySelector('svg').innerHTML = spin ? PAUSE : PLAY; };
+  const home = () => { target.set(0, 0, 0); camera.position.copy(HOME[S.layout]); camera.lookAt(target); };
+  const flyTo = (i) => { target.set(xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]); camera.position.copy(target).add(new THREE.Vector3(0, 10, 45)); camera.lookAt(target); spin = false; syncSpin(); };
+  let drag = null, down = null, hover = -1;
+  on(canvas, 'pointerdown', (e) => {
+    down = [e.clientX, e.clientY]; if (e.button !== 0) return;
+    const h = hitAt(e), pivot = h ? new THREE.Vector3(xyz[h.index * 3], xyz[h.index * 3 + 1], xyz[h.index * 3 + 2]) : target.clone();
+    drag = { x: e.clientX, y: e.clientY, pivot }; spin = false; syncSpin(); canvas.setPointerCapture(e.pointerId);
+  });
+  on(canvas, 'pointermove', (e) => {
+    if (drag) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, sp = (2 * Math.PI) / canvas.clientHeight; drag.x = e.clientX; drag.y = e.clientY;
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -dx * sp).multiply(new THREE.Quaternion().setFromAxisAngle(right, -dy * sp));
+      camera.position.sub(drag.pivot).applyQuaternion(q).add(drag.pivot); target.sub(drag.pivot).applyQuaternion(q).add(drag.pivot); camera.quaternion.premultiply(q);
+      return;
+    }
+    const h = hitAt(e); hover = h ? h.index : -1; canvas.style.cursor = hover >= 0 ? 'pointer' : 'grab';
+    const t = $('tip'), r = o.el.getBoundingClientRect();
+    if (hover >= 0) { const f = files[hover]; t.style.display = 'block'; t.style.left = `${e.clientX - r.left + 12}px`; t.style.top = `${e.clientY - r.top + 12}px`; t.textContent = `${f.title} · ${short(f.project)} · ${dayLabel(f.day)}`; }
+    else t.style.display = 'none';
+  });
+  on(canvas, 'pointerleave', () => { $('tip').style.display = 'none'; hover = -1; });
+  on(canvas, 'pointerup', (e) => { drag = null; if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4 && hover >= 0) open(hover); down = null; });
+  on(canvas, 'wheel', (e) => {
+    e.preventDefault(); ray.setFromCamera(ndc(e), camera);
+    const toward = ray.ray.direction.clone(), step = Math.min(40, camera.position.distanceTo(target) * 0.12) * Math.sign(-e.deltaY);
+    camera.position.addScaledVector(toward, step); target.addScaledVector(toward, step * 0.6);
+  }, { passive: false });
+  on($('spin'), 'click', () => { spin = !spin; syncSpin(); });
+
+  // ---- layout glide + island labels
+  function setLayout(name) {
+    if (name === S.layout && !glide) return;
+    S.layout = name; const pairs = o.pairsFor(name); o.links.geometry.setIndex(pairs); o.motion.setPairs(pairs);
+    o.root.classList.toggle('sep', name === 'rooms');
+    o.root.querySelectorAll('[data-layout]').forEach((b) => b.classList.toggle('on', b.dataset.layout === name));
+    glide = { from: Float32Array.from(xyz), to: o.layouts[name], t0: performance.now() }; status();
+    if (S.p < 0) home();
+  }
+  on($('layoutSeg'), 'click', (e) => { const b = e.target.closest('button[data-layout]'); if (b) setLayout(b.dataset.layout); });
+  const islEls = o.layouts.islands.slice(0, 12).map((isl) => {
+    const el = document.createElement('div'); el.className = 'isl'; el.innerHTML = `${esc(short(isl.name))} <small>${isl.n.toLocaleString()}</small>`;
+    $('isls').append(el); return { isl, el, v: new THREE.Vector3() };
+  });
+  function placeIslands() {
+    if (S.layout !== 'rooms') return;
+    const W = o.el.clientWidth, H = o.el.clientHeight;
+    for (const it of islEls) {
+      it.v.set(it.isl.c[0], it.isl.c[1] + it.isl.r * 0.9, it.isl.c[2]).project(camera);
+      const vis = it.v.z < 1 && Math.abs(it.v.x) < 1.1 && Math.abs(it.v.y) < 1.1;
+      it.el.style.display = vis ? 'block' : 'none';
+      if (vis) it.el.style.transform = `translate(${((it.v.x + 1) / 2) * W}px, ${((1 - it.v.y) / 2) * H}px) translate(-50%,-100%)`;
+    }
+  }
+
+  // ---- focus, story, panel, search
+  function drawStory(ids) {
+    storyIds = ids;
+    if (storyLine) { o.scene.remove(storyLine); storyLine.geometry.dispose(); storyLine.material.dispose(); storyLine = null; }
+    if (!ids || ids.length < 2) return;
+    const pos = new Float32Array(ids.length * 3), c = new Float32Array(ids.length * 3);
+    ids.forEach((i, k) => { pos.set([xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]], k * 3); const cl = new THREE.Color().setHSL(0.62 - 0.62 * (k / (ids.length - 1)), 0.85, 0.6); c.set([cl.r, cl.g, cl.b], k * 3); });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    storyLine = new THREE.Line(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false })); o.scene.add(storyLine);
+  }
+  const byTime = (pred) => o.tl.ORDER.filter((i) => pred(files[i]));
+  function render() {
+    const p = S.p, f = p >= 0 ? files[p] : null, panel = $('panel');
+    const ids = S.story ? byTime(S.story.kind === 'project' ? (x) => x.project === S.story.key : (x) => x.concepts.includes(S.story.key)) : null;
+    drawStory(ids ? Array.from(ids) : null);
+    if (ids) focus = { set: new Set(ids), strong: new Set(p >= 0 ? [p] : []) };
+    else if (S.hits.length) focus = { set: new Set(S.hits), strong: new Set(p >= 0 ? [p] : S.hits.slice(0, 15)) };
+    else if (f) focus = { set: new Set(byTime((x) => x.project === f.project)), strong: new Set([p]) };
+    else focus = null;
+    o.motion.paint();
+    let html = '';
+    if (f) {
+      const seq = ids ? Array.from(ids) : Array.from(byTime((x) => x.project === f.project)), k = seq.indexOf(p);
+      const prev = k > 0 ? seq[k - 1] : -1, next = k >= 0 && k + 1 < seq.length ? seq[k + 1] : -1;
+      html += `<h3>${esc(f.title)}</h3><div class="meta">${esc(short(f.project))} · ${dayLabel(f.day)} · ${f.chunks} chunk${f.chunks > 1 ? 's' : ''}</div>
+        <div class="nav"><button class="btn" data-go="${prev}" ${prev < 0 ? 'disabled' : ''}>‹ earlier</button><button class="btn" data-go="${next}" ${next < 0 ? 'disabled' : ''}>later ›</button>
+        <a class="btn" href="/doc/${encodeURIComponent(f.id)}">open</a><button class="btn" data-story="project">story of ${esc(short(f.project))}</button></div>
+        <p class="msg">${esc(f.file)}</p>${f.concepts.length ? `<div class="nav">${f.concepts.map((c) => `<button class="btn" data-story="concept:${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}`;
+    }
+    if (ids) html += `<div class="hits"><div class="meta">story · ${esc(S.story.key)} · ${ids.length} files · oldest first (blue = old, red = new)</div>${list(ids.slice(0, 300))}</div>`;
+    else if (S.hits.length) html += `<div class="hits"><div class="meta">"${esc(S.q)}" · ${S.hits.length} files</div>${list(S.hits.slice(0, 60))}</div>`;
+    panel.innerHTML = html; panel.classList.toggle('open', !!html);
+    if (f) flyTo(p); else if (ids?.length) flyTo(ids[ids.length - 1]); else if (S.hits.length) flyTo(S.hits[0]);
+  }
+  const list = (ids) => Array.from(ids).map((i) => `<a data-i="${i}" class="${i === S.p ? 'cur' : ''}">${esc(files[i].title)}<small>${esc(short(files[i].project))} · ${dayLabel(files[i].day)}</small></a>`).join('');
+  function open(i) { S.p = i; render(); }
+  on($('panel'), 'click', (e) => {
+    const g = e.target.closest('[data-go]'); if (g) { if (+g.dataset.go >= 0) open(+g.dataset.go); return; }
+    const s = e.target.closest('[data-story]');
+    if (s) { const v = s.dataset.story; S.story = v === 'project' ? { kind: 'project', key: files[S.p].project } : { kind: 'concept', key: v.slice(8) }; render(); return; }
+    const a = e.target.closest('a[data-i]'); if (a) { e.preventDefault(); open(+a.dataset.i); }
+  });
+  const byFile = new Map(files.map((f, i) => [f.file, i]));
+  on($('q'), 'keydown', async (e) => {
+    const q = e.target.value.trim(); if (e.key !== 'Enter' || !q) return;
+    $('status').textContent = 'searching…';
+    try {
+      const r = await fetch(o.api(`/api/v1/search?q=${encodeURIComponent(q)}&mode=fts&limit=300`)), body = await r.json();
+      const rows = body.data?.results ?? body.results ?? [], seen = new Set();
+      S.hits = rows.map((x) => byFile.get(x.source_file)).filter((i) => i !== undefined && !seen.has(i) && seen.add(i));
+      S.q = q; S.p = -1; S.story = null; render(); status(`"${q}" · ${S.hits.length} files`);
+    } catch (err) { status(`search failed: ${err.message}`); }
+  });
+  on($('reset'), 'click', () => { Object.assign(S, { q: '', p: -1, story: null, hits: [] }); $('q').value = ''; render(); home(); status(); if (o.time.day !== null) o.time.setDay(null); });
+  on($('links'), 'click', () => { o.links.visible = !o.links.visible; $('linksLabel').textContent = o.links.visible ? 'links: on' : 'links: off'; });
+
+  function status(text) {
+    $('status').textContent = text || (o.time.day !== null
+      ? `time machine · ${dayLabel(o.time.day)} · ${o.motion.existedBy(o.motion.tCut).toLocaleString()} of ${N.toLocaleString()} files · drag the column · hold ▲ ▼ · R replay · Esc = Now`
+      : `${N.toLocaleString()} files · ${(o.pairsFor(S.layout).length / 2).toLocaleString()} links · ${S.layout === 'rooms' ? `${o.layouts.islands.length} projects, each its own island` : 'every project in one space'}`);
+  }
+
+  return {
+    setMode, isOn, status, home, focus: () => focus, syncSpin,
+    onDay() { status(); },
+    step(now) {
+      if (glide) {
+        const u = Math.min(1, (now - glide.t0) / GLIDE), e = expo(u);
+        for (let k = 0; k < N * 3; k++) xyz[k] = glide.from[k] + (glide.to[k] - glide.from[k]) * e;
+        geo.attributes.position.needsUpdate = true; if (storyIds) drawStory(storyIds);
+        if (u >= 1) { glide = null; geo.computeBoundingSphere(); }
+      }
+      if (spin) { const a = 0.0012, v = camera.position.clone().sub(target); v.applyAxisAngle(new THREE.Vector3(0, 1, 0), a); camera.position.copy(target).add(v); camera.lookAt(target); }
+      placeIslands();
+    },
+    dispose() { for (const f of off) f(); drawStory(null); },
+  };
+}
