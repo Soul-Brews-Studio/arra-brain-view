@@ -15,12 +15,14 @@ export const outExpo = (u) => (u >= 1 ? 1 : (1 - Math.pow(2, -10 * u)) / (1 - Ma
 export function createMotion(o) {
   const { THREE, geo, base, col, links, tl } = o, N = tl.t0.length, t0 = tl.t0, sortedT0 = tl.sortedT0;
   const REST = N > 20000 ? 1 : N > 5000 ? 1.25 : 1.6, REST_LINKS = N > 20000 ? 0.035 : N > 5000 ? 0.09 : 0.2;
-  const kNow = new Float32Array(N), kFrom = new Float32Array(N), kTo = new Float32Array(N);
+  // with brain-wasm's engine these live in its memory (o.bufs) and the two per-frame loops below run there
+  const kNow = o.bufs?.kNow ?? new Float32Array(N), kFrom = o.bufs?.kFrom ?? new Float32Array(N), kTo = o.bufs?.kTo ?? new Float32Array(N);
   const existedBy = (c) => { let lo = 0, hi = N; while (lo < hi) { const m = (lo + hi) >> 1; if (sortedT0[m] < c) lo = m + 1; else hi = m; } return lo; };
   let kAnim = null, painted = false, tCut = tl.T_END, tw = 0, tAnim = null, firstTravel = true;
 
   function applyK() {
     const f = o.focus();
+    if (o.engine) { o.engine.paint(tCut, tw, !!f, REST); geo.attributes.color.needsUpdate = true; return; }
     for (let i = 0; i < N; i++) {
       const age = tCut - t0[i], vis = age >= 0 ? 1 : age > -FADE ? 1 + age / FADE : 0;
       const style = f ? 1 : 1 + tw * ((age >= 0 && age < FRONT ? 2.6 / REST : 0.55) - 1);
@@ -54,7 +56,7 @@ export function createMotion(o) {
     let dirty = false;
     if (kAnim) {
       const u = Math.min(1, (now - kAnim.t0) / PAINT_MS), e = expo(u);
-      for (let i = 0; i < N; i++) { const a = kFrom[i]; kNow[i] = a + (kTo[i] - a) * e; }
+      if (o.engine) o.engine.ease(e); else for (let i = 0; i < N; i++) { const a = kFrom[i]; kNow[i] = a + (kTo[i] - a) * e; }
       links.material.opacity = kAnim.lf + (kAnim.lt - kAnim.lf) * e;
       if (u >= 1) kAnim = null;
       dirty = true;

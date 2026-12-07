@@ -76,18 +76,18 @@ export function createView(o) {
       ? b.entries.slice(0, 8).map(row).join('') + `<div class="fam more" data-more="1"><span class="t">show all ${b.entries.length} …</span></div>`
       : b.entries.map(row).join('');
     o.root.querySelectorAll('.modes button').forEach((x) => x.classList.toggle('on', x.dataset.m === m));
-    o.motion.paint();
+    o.engine?.syncOn(isOn); o.motion.paint();
   }
   const isOn = (i) => !hidden.has(modeKeys ? modeKeys[i] : -1);
   const visible = (i) => isOn(i) && files[i].t0 < o.motion.tCut;
   on(o.root.querySelector('.modes'), 'click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.m !== S.mode) setMode(b.dataset.m); });
   on($('fams'), 'click', (e) => { const el = e.target.closest('.fam'); if (!el) return;
-    if (el.dataset.more) { legendAll = true; setMode(S.mode); return; } const k = +el.dataset.k; hidden.has(k) ? hidden.delete(k) : hidden.add(k); el.classList.toggle('off'); o.motion.paint(); });
+    if (el.dataset.more) { legendAll = true; setMode(S.mode); return; } const k = +el.dataset.k; hidden.has(k) ? hidden.delete(k) : hidden.add(k); el.classList.toggle('off'); o.engine?.syncOn(isOn); o.motion.paint(); });
 
   // ---- camera: own orbit (no addons in ctx): drag turns around the pivot, wheel zooms toward the cursor, spin
   const ray = new THREE.Raycaster(); ray.params.Points.threshold = N > 20000 ? 0.7 : 1.2;
   const mouse = new THREE.Vector2(), ndc = (e) => { const r = canvas.getBoundingClientRect(); return mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
-  const hitAt = (e) => { ray.setFromCamera(ndc(e), camera); return ray.intersectObject(o.pts).find((h) => visible(h.index)); };
+  const hitAt = (e) => { ray.setFromCamera(ndc(e), camera); return o.engine ? o.engine.pick(ray, o.pts, o.motion.tCut) : ray.intersectObject(o.pts).find((h) => visible(h.index)); };
   const syncSpin = () => { const b = $('spin'); b.classList.toggle('on', spin); b.querySelector('svg').innerHTML = spin ? PAUSE : PLAY; };
   const home = () => { flyer.stop(); target.set(0, 0, 0); camera.position.copy(HOME[S.layout]()); camera.lookAt(target); };
   // A click flies the camera to the file, eased (Nat 2026-12-08: "morph, slide there, not jump"; brain-pin.mjs)

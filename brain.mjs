@@ -11,9 +11,12 @@ import { createTime } from './brain-time.mjs';
 import { createView } from './brain-view.mjs';
 import { softenNear } from './brain-story.mjs';
 
-const MAXLEN = 9;   // a link longer than this (map units) is near in meaning but far on the map: hidden, as brain.html
+const MAXLEN = 9;
+const fnv = (a) => { let h = 0x811c9dc5; for (const w of new Uint32Array(a.buffer, a.byteOffset, a.length)) h = Math.imul(h ^ w, 16777619); return (h >>> 0).toString(16); };   // a link longer than this (map units) is near in meaning but far on the map: hidden, as brain.html
 
-function mount(ctx) {
+/** The brain on any engine: getEngine() gives brain-wasm's WebAssembly engine (links, layout, paint, pick), or null for
+ *  brain-view's own JavaScript (layout passes in brain_layout.wasm when it loads). Nat 2026-12-08: "brain-wasm". */
+export function mountBrain(ctx, getEngine = null) {
   const { THREE, scene, camera, renderer } = ctx, el = ctx.el, abort = new AbortController();
   const { root, ctl, $ } = buildUI(el, ctx.host);
   const prev = { bg: scene.background, fog: scene.fog, fov: camera.fov, clear: renderer.getClearColor(new THREE.Color()).getHex() };
@@ -30,12 +33,15 @@ function mount(ctx) {
   })();
 
   const msg = $('msg');
-  const load = () => Promise.all([loadBrain(ctx.api, abort.signal, ctx.host), loadLayoutWasm(ctx.host)]).then(([{ files, at, chunks }, wasm]) => {
+  const load = () => Promise.all([loadBrain(ctx.api, abort.signal, ctx.host), getEngine ? getEngine() : loadLayoutWasm(ctx.host)]).then(([{ files, at, chunks }, wasm]) => {
     if (disposed) return;
     msg.hidden = true; root.classList.add('ready');
     if (!files.length) { showEmpty(root); return; }
-    const N = files.length, tl = timeline(files), raw = conceptLinks(files), L = layouts(files, raw, wasm);
-    const xyz = Float32Array.from(L.all), base = new Float32Array(N * 3), col = new Float32Array(N * 3);
+    const engine = getEngine ? wasm : null, N = files.length, tl = timeline(files), t = performance.now();
+    const raw = engine ? engine.links(files) : conceptLinks(files), L = engine ? engine.layouts(files, raw) : layouts(files, raw, wasm);
+    const ms = performance.now() - t;   // links + the whole layout, the same span for every engine
+    const B = engine ? engine.buffers(N, tl.t0) : null;   // frame buffers in the engine's memory, three.js reads them
+    const xyz = B ? (B.xyz.set(L.all), B.xyz) : Float32Array.from(L.all), base = B ? B.base : new Float32Array(N * 3), col = B ? B.col : new Float32Array(N * 3);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(xyz, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: N > 20000 ? 0.75 : N > 5000 ? 1.2 : 1.8, map: sprite, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
@@ -59,16 +65,18 @@ function mount(ctx) {
 
     let view = null, time = null;
     const reduced = () => ctx.options?.motion === false;
-    const motion = createMotion({ THREE, scene, geo, base, col, links, sprite, tl, reduced, zap: $('zap'),
+    const motion = createMotion({ THREE, scene, geo, base, col, links, sprite, tl, reduced, zap: $('zap'), engine, bufs: B,
       isOn: (i) => view?.isOn(i) ?? true, focus: () => view?.focus() ?? null, replay: () => time?.replay ?? null,
       onTime: (done, start) => time?.onTime(done, start) });
     motion.setPairs(pairsFor('all'));
     time = createTime({ $, tl, motion, files: N, onDay: () => view?.onDay() });
     view = createView({ THREE, scene, camera, renderer, el, root, $, api: ctx.api, files, tl, geo, pts, links, base,
-      layouts: { all: L.all, rooms: L.rooms, islands: L.islands }, pairsFor, motion, time, reduced });
+      layouts: { all: L.all, rooms: L.rooms, islands: L.islands }, pairsFor, motion, time, reduced, engine });
     const meta = `${N.toLocaleString()} files · ${chunks.toLocaleString()} chunks${at ? ` · ${at}` : ''}`;
-    root.dataset.layoutEngine = `${L.timing.engine} ${L.timing.ms.toFixed(1)} ms`;   // for measuring; the title stays as it was
-    if (ctx.host && ctl) ctx.host.title({ title: 'brain', meta, icon: ctl.dataset.icon }); else $('count').textContent = meta;
+    root.dataset.layoutEngine = `${L.timing.engine} ${ms.toFixed(1)} ms`;   // for measuring; the title stays as it was
+    root.dataset.layoutHash = fnv(xyz);   // FNV-1a of the positions' bytes: the JS, Rust and Zig brains compare equal
+    const title = engine ? `brain · ${engine.name}` : 'brain';
+    if (ctx.host && ctl) ctx.host.title({ title, meta, icon: ctl.dataset.icon }); else $('count').textContent = meta;
     view.setMode(ctx.options?.mode || 'project'); view.syncSpin(); view.home(); time.setDay(null); time.draw(); view.status();
     parts = { pts, links, linkGeo, geo, motion, time, view };
   }).catch((err) => {
@@ -102,4 +110,4 @@ function mount(ctx) {
   };
 }
 
-export default { name: 'brain-view', mount };
+export default { name: 'brain-view', mount: (ctx) => mountBrain(ctx, null) };
