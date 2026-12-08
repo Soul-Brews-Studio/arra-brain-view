@@ -7,7 +7,14 @@ Visualization only. It reads `GET /api/map3d` and `GET /api/v1/search` and serve
 
 ## Install
 
-Copy or clone this folder into `~/.arra/plugins/brain-view`, then restart arra. The Brain tab appears in Memory.
+From any MCP client connected to arra (or Studio's Plugins page):
+
+```
+oracle_plugin_install  { "source": "Soul-Brews-Studio/arra-brain-view", "enable": true }
+```
+
+Or clone it into a plugin folder arra searches (`~/.arra/plugins/brain-view`, `~/.maw/plugins/brain-view`). No restart
+needed: the Brain tab appears in Memory.
 
 ## Use
 
