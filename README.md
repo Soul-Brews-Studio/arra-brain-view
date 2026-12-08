@@ -43,6 +43,9 @@ bun test                 # tests/equiv.test.mjs: wasm = JS = the layout before W
 BRAIN_MAP3D=map3d.json bun test   # the same on a saved GET /api/map3d body
 ```
 
+Or with [just](https://just.systems): `just build`, `just test`, `just map3d` then `just test-real`, `just check`,
+`just mode concept`. `just` lists them all. `ORACLE_URL` points the API recipes at a server (default `http://localhost:47778`).
+
 Real brain, 10,322 files: identical in bun and Chrome 158; Chrome 17.8 ms JS, 6.5 ms WASM.
 
 ## Credits
